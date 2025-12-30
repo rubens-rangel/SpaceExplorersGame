@@ -1,0 +1,395 @@
+[gd_scene load_steps=2 format=3 uid="uid://c8x9y0z1a2b3"]
+
+[ext_resource type="Script" path="res://scripts/ShipInteriorScene.gd" id="1_0def"]
+
+[node name="ShipInteriorScene" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_0def")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.08, 0.12, 1)
+
+[node name="ShipInteriorView" type="Node2D" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Rooms" type="Node2D" parent="ShipInteriorView"]
+layout_mode = 0
+
+[node name="Corridors" type="Node2D" parent="ShipInteriorView"]
+layout_mode = 0
+
+[node name="CrewMembers" type="Node2D" parent="ShipInteriorView"]
+layout_mode = 0
+
+[node name="UIOverlay" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="HUD" type="Control" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -250.0
+offset_right = 300.0
+offset_bottom = -20.0
+grow_vertical = 0
+
+[node name="HUDBackground" type="ColorRect" parent="UIOverlay/HUD"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.1, 0.1, 0.15, 0.9)
+
+[node name="ResourcesContainer" type="VBoxContainer" parent="UIOverlay/HUD"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 8
+
+[node name="FuelRow" type="HBoxContainer" parent="UIOverlay/HUD/ResourcesContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FuelIcon" type="TextureRect" parent="UIOverlay/HUD/ResourcesContainer/FuelRow"]
+layout_mode = 2
+stretch_mode = 5
+texture_filter = 0
+
+[node name="FuelLabel" type="Label" parent="UIOverlay/HUD/ResourcesContainer/FuelRow"]
+layout_mode = 2
+text = "100/100"
+
+[node name="OxygenRow" type="HBoxContainer" parent="UIOverlay/HUD/ResourcesContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="OxygenIcon" type="TextureRect" parent="UIOverlay/HUD/ResourcesContainer/OxygenRow"]
+layout_mode = 2
+stretch_mode = 5
+texture_filter = 0
+
+[node name="OxygenLabel" type="Label" parent="UIOverlay/HUD/ResourcesContainer/OxygenRow"]
+layout_mode = 2
+text = "100/100"
+
+[node name="MaterialsRow" type="HBoxContainer" parent="UIOverlay/HUD/ResourcesContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MaterialsIcon" type="TextureRect" parent="UIOverlay/HUD/ResourcesContainer/MaterialsRow"]
+layout_mode = 2
+stretch_mode = 5
+texture_filter = 0
+
+[node name="MaterialsLabel" type="Label" parent="UIOverlay/HUD/ResourcesContainer/MaterialsRow"]
+layout_mode = 2
+text = "0/50"
+
+[node name="IntegrityRow" type="HBoxContainer" parent="UIOverlay/HUD/ResourcesContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="IntegrityIcon" type="TextureRect" parent="UIOverlay/HUD/ResourcesContainer/IntegrityRow"]
+layout_mode = 2
+stretch_mode = 5
+texture_filter = 0
+
+[node name="IntegrityLabel" type="Label" parent="UIOverlay/HUD/ResourcesContainer/IntegrityRow"]
+layout_mode = 2
+text = "100/100"
+
+[node name="CrewRow" type="HBoxContainer" parent="UIOverlay/HUD/ResourcesContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CrewIcon" type="TextureRect" parent="UIOverlay/HUD/ResourcesContainer/CrewRow"]
+layout_mode = 2
+stretch_mode = 5
+texture_filter = 0
+
+[node name="CrewLabel" type="Label" parent="UIOverlay/HUD/ResourcesContainer/CrewRow"]
+layout_mode = 2
+text = "3/3"
+
+[node name="CrewManagementPanel" type="Panel" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -320.0
+offset_top = -180.0
+offset_right = -20.0
+offset_bottom = 180.0
+grow_horizontal = 0
+grow_vertical = 2
+visible = false
+
+[node name="CrewTitle" type="Label" parent="UIOverlay/CrewManagementPanel"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -140.0
+offset_top = -160.0
+offset_right = 140.0
+offset_bottom = -130.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "Crew Management"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 18
+
+[node name="CrewList" type="VBoxContainer" parent="UIOverlay/CrewManagementPanel"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -140.0
+offset_top = -130.0
+offset_right = 140.0
+offset_bottom = 160.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 5
+
+[node name="UpgradesMenuButton" type="Button" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 0.0
+offset_left = -600.0
+offset_top = 20.0
+offset_right = -20.0
+offset_bottom = 60.0
+grow_horizontal = 0
+grow_vertical = 0
+text = "Room Upgrades"
+
+[node name="CrewMenuButton" type="Button" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 0.0
+offset_left = -600.0
+offset_top = 60.0
+offset_right = -20.0
+offset_bottom = 100.0
+grow_horizontal = 0
+grow_vertical = 0
+text = "Crew Management"
+
+[node name="CrewMenu" type="Panel" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 0.0
+offset_left = -600.0
+offset_top = 100.0
+offset_right = -20.0
+offset_bottom = 500.0
+grow_horizontal = 0
+grow_vertical = 0
+visible = false
+
+[node name="MenuBackground" type="ColorRect" parent="UIOverlay/CrewMenu"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.15, 0.15, 0.2, 1)
+
+[node name="CrewTitle" type="Label" parent="UIOverlay/CrewMenu"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -80.0
+offset_top = -200.0
+offset_right = 80.0
+offset_bottom = -170.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "Crew Management"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 20
+
+[node name="ScrollContainer" type="ScrollContainer" parent="UIOverlay/CrewMenu"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 5.0
+offset_top = 40.0
+offset_right = -5.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="CrewList" type="VBoxContainer" parent="UIOverlay/CrewMenu/ScrollContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="CloseButton" type="Button" parent="UIOverlay/CrewMenu"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = -40.0
+offset_right = -10.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "Close"
+
+[node name="UpgradesMenu" type="Panel" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 0.0
+offset_left = -600.0
+offset_top = 60.0
+offset_right = -20.0
+offset_bottom = 500.0
+grow_horizontal = 0
+grow_vertical = 0
+visible = false
+
+[node name="MenuBackground" type="ColorRect" parent="UIOverlay/UpgradesMenu"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.15, 0.15, 0.2, 1)
+
+[node name="UpgradesTitle" type="Label" parent="UIOverlay/UpgradesMenu"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -80.0
+offset_top = -200.0
+offset_right = 80.0
+offset_bottom = -170.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "Room Upgrades"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 20
+
+[node name="ScrollContainer" type="ScrollContainer" parent="UIOverlay/UpgradesMenu"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 5.0
+offset_top = 40.0
+offset_right = -5.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="UpgradesList" type="VBoxContainer" parent="UIOverlay/UpgradesMenu/ScrollContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="CloseButton" type="Button" parent="UIOverlay/UpgradesMenu"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = -40.0
+offset_right = -10.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "Close"
+
+[node name="ActionsPanel" type="VBoxContainer" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 4
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -200.0
+offset_top = -80.0
+offset_right = 200.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 10
+
+[node name="RepairButton" type="Button" parent="UIOverlay/ActionsPanel"]
+layout_mode = 2
+text = "Repair Ship"
+
+[node name="BackButton" type="Button" parent="UIOverlay/ActionsPanel"]
+layout_mode = 2
+text = "Return to Space"
+
+[node name="MenuButton" type="Button" parent="UIOverlay/ActionsPanel"]
+layout_mode = 2
+text = "Main Menu"
+
+[connection signal="pressed" from="UIOverlay/ActionsPanel/RepairButton" to="." method="_on_repair_button_pressed"]
+[connection signal="pressed" from="UIOverlay/ActionsPanel/BackButton" to="." method="_on_back_button_pressed"]
+[connection signal="pressed" from="UIOverlay/ActionsPanel/MenuButton" to="." method="_on_menu_button_pressed"]
+[connection signal="pressed" from="UIOverlay/UpgradesMenuButton" to="." method="_on_upgrades_menu_button_pressed"]
+[connection signal="pressed" from="UIOverlay/UpgradesMenu/CloseButton" to="." method="_on_close_upgrades_menu_pressed"]
+[connection signal="pressed" from="UIOverlay/CrewMenuButton" to="." method="_on_crew_menu_button_pressed"]
+[connection signal="pressed" from="UIOverlay/CrewMenu/CloseButton" to="." method="_on_close_crew_menu_pressed"]

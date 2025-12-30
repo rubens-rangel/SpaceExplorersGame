@@ -1,0 +1,292 @@
+[gd_scene load_steps=2 format=3 uid="uid://bq8x7k3m2n4p5"]
+
+[ext_resource type="Script" path="res://scripts/SpaceScene.gd" id="1_0abc"]
+
+[node name="SpaceScene" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_0abc")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.02, 0.08, 1)
+
+[node name="SpaceView" type="Node2D" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Stars" type="Node2D" parent="SpaceView"]
+layout_mode = 0
+
+[node name="Ship" type="Node2D" parent="SpaceView"]
+layout_mode = 0
+
+[node name="Planets" type="Node2D" parent="SpaceView"]
+layout_mode = 0
+
+[node name="CurrentPlanet" type="Node2D" parent="SpaceView/Planets"]
+layout_mode = 0
+
+[node name="StarSystems" type="Node2D" parent="SpaceView"]
+layout_mode = 0
+
+[node name="SectorMap" type="Node2D" parent="SpaceView"]
+layout_mode = 0
+
+[node name="UIOverlay" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="HUD" type="Control" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -200.0
+offset_right = 300.0
+offset_bottom = -20.0
+grow_vertical = 0
+
+[node name="HUDBackground" type="ColorRect" parent="UIOverlay/HUD"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.1, 0.1, 0.15, 0.8)
+
+[node name="ResourcesContainer" type="VBoxContainer" parent="UIOverlay/HUD"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 8
+
+[node name="FuelRow" type="HBoxContainer" parent="UIOverlay/HUD/ResourcesContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FuelIcon" type="TextureRect" parent="UIOverlay/HUD/ResourcesContainer/FuelRow"]
+layout_mode = 2
+stretch_mode = 5
+texture_filter = 0
+
+[node name="FuelLabel" type="Label" parent="UIOverlay/HUD/ResourcesContainer/FuelRow"]
+layout_mode = 2
+text = "100/100"
+
+[node name="OxygenRow" type="HBoxContainer" parent="UIOverlay/HUD/ResourcesContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="OxygenIcon" type="TextureRect" parent="UIOverlay/HUD/ResourcesContainer/OxygenRow"]
+layout_mode = 2
+stretch_mode = 5
+texture_filter = 0
+
+[node name="OxygenLabel" type="Label" parent="UIOverlay/HUD/ResourcesContainer/OxygenRow"]
+layout_mode = 2
+text = "100/100"
+
+[node name="MaterialsRow" type="HBoxContainer" parent="UIOverlay/HUD/ResourcesContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MaterialsIcon" type="TextureRect" parent="UIOverlay/HUD/ResourcesContainer/MaterialsRow"]
+layout_mode = 2
+stretch_mode = 5
+texture_filter = 0
+
+[node name="MaterialsLabel" type="Label" parent="UIOverlay/HUD/ResourcesContainer/MaterialsRow"]
+layout_mode = 2
+text = "0/50"
+
+[node name="IntegrityRow" type="HBoxContainer" parent="UIOverlay/HUD/ResourcesContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="IntegrityIcon" type="TextureRect" parent="UIOverlay/HUD/ResourcesContainer/IntegrityRow"]
+layout_mode = 2
+stretch_mode = 5
+texture_filter = 0
+
+[node name="IntegrityLabel" type="Label" parent="UIOverlay/HUD/ResourcesContainer/IntegrityRow"]
+layout_mode = 2
+text = "100/100"
+
+[node name="CrewRow" type="HBoxContainer" parent="UIOverlay/HUD/ResourcesContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CrewIcon" type="TextureRect" parent="UIOverlay/HUD/ResourcesContainer/CrewRow"]
+layout_mode = 2
+stretch_mode = 5
+texture_filter = 0
+
+[node name="CrewLabel" type="Label" parent="UIOverlay/HUD/ResourcesContainer/CrewRow"]
+layout_mode = 2
+text = "3/3"
+
+[node name="SectorInfo" type="Label" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -100.0
+offset_top = 10.0
+offset_right = 100.0
+offset_bottom = 40.0
+grow_horizontal = 2
+text = "Sector: 0"
+horizontal_alignment = 1
+
+[node name="PlanetInfoPanel" type="Panel" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -350.0
+offset_top = -150.0
+offset_right = -20.0
+offset_bottom = 150.0
+grow_horizontal = 0
+grow_vertical = 2
+
+[node name="PlanetName" type="Label" parent="UIOverlay/PlanetInfoPanel"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -120.0
+offset_right = 150.0
+offset_bottom = -90.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "No Planet"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 18
+
+[node name="PlanetType" type="Label" parent="UIOverlay/PlanetInfoPanel"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -90.0
+offset_right = 150.0
+offset_bottom = -60.0
+grow_horizontal = 2
+grow_vertical = 0
+text = ""
+horizontal_alignment = 1
+
+[node name="RiskLabel" type="Label" parent="UIOverlay/PlanetInfoPanel"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -60.0
+offset_right = 150.0
+offset_bottom = -30.0
+grow_horizontal = 2
+grow_vertical = 0
+text = ""
+horizontal_alignment = 1
+
+[node name="ResourcesInfo" type="VBoxContainer" parent="UIOverlay/PlanetInfoPanel"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -30.0
+offset_right = 150.0
+offset_bottom = 30.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ActionsPanel" type="VBoxContainer" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 4
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -200.0
+offset_top = -120.0
+offset_right = 200.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 10
+
+[node name="ExplorePlanetButton" type="Button" parent="UIOverlay/ActionsPanel"]
+layout_mode = 2
+text = "Explore Planet"
+disabled = true
+
+[node name="EnterShipButton" type="Button" parent="UIOverlay/ActionsPanel"]
+layout_mode = 2
+text = "Enter Ship"
+
+[node name="MenuButton" type="Button" parent="UIOverlay/ActionsPanel"]
+layout_mode = 2
+text = "Main Menu"
+
+[node name="GameOverLabel" type="Label" parent="UIOverlay"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -200.0
+offset_top = -50.0
+offset_right = 200.0
+offset_bottom = 50.0
+grow_horizontal = 2
+grow_vertical = 2
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+theme_override_colors/font_color = Color(1, 0.2, 0.2, 1)
+theme_override_font_sizes/font_size = 24
+
+[connection signal="pressed" from="UIOverlay/ActionsPanel/ExplorePlanetButton" to="." method="_on_explore_planet_button_pressed"]
+[connection signal="pressed" from="UIOverlay/ActionsPanel/EnterShipButton" to="." method="_on_enter_ship_button_pressed"]
+[connection signal="pressed" from="UIOverlay/ActionsPanel/MenuButton" to="." method="_on_menu_button_pressed"]

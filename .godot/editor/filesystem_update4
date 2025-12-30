@@ -1,0 +1,10 @@
+res://scripts/EventSystem.gd
+res://scripts/PlanetGenerator.gd
+res://scripts/Material.gd
+res://scripts/Ship.gd
+res://scripts/ShipRoom.gd
+res://scripts/Technology.gd
+res://scripts/ShipInteriorScene.gd
+res://scripts/MaterialType.gd
+res://scripts/SpaceScene.gd
+res://scripts/StarSystem.gd
