@@ -43,3 +43,4 @@ func set_sfx_volume(volume: float):
 	"""Define volume dos efeitos (0-1)"""
 	sfx_player.volume_db = linear_to_db(volume)
 
+

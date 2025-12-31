@@ -18,7 +18,7 @@ var materials: Dictionary = {}  # Dictionary de MaterialType -> amount
 # Capacidades máximas (podem ser upgradadas)
 var max_fuel: float = 100.0
 var max_oxygen: float = 100.0
-var max_materials: float = 50.0  # Capacidade total de materiais
+var max_materials: float = 200.0  # Capacidade total de materiais
 
 # Integridade estrutural (0-100)
 var integrity: float = 100.0
@@ -26,7 +26,7 @@ var max_integrity: float = 100.0
 
 # Tripulação
 var crew: Array = []
-var max_crew: int = 3
+# max_crew removido - tripulação cresce naturalmente
 
 # Consumo por unidade de tempo
 var fuel_consumption_rate: float = 1.0
@@ -42,9 +42,6 @@ var rooms: Dictionary = {}  # Dictionary de ShipRoom por tipo
 # Sistema de moral da tripulação
 var average_morale: float = 100.0  # Média da moral da tripulação
 
-# Sistema de recrutamento
-var recruitment_cost: Dictionary = {}  # Custo em materiais para recrutar
-
 var rng: RandomNumberGenerator
 
 func initialize_default():
@@ -56,19 +53,28 @@ func initialize_default():
 	oxygen = max_oxygen
 	integrity = max_integrity
 	
-	# Inicializa custo de recrutamento
-	recruitment_cost = {MaterialType.Type.IRON: 20, MaterialType.Type.ALUMINUM: 15}
-	
 	# Inicializa salas
 	_initialize_rooms()
 	
-	# Adiciona tripulação inicial
+	# Adiciona tripulação inicial: 2 de um gênero e 1 de outro (aleatório)
 	var roles = [CrewMember.CrewRole.PILOT, CrewMember.CrewRole.ENGINEER, CrewMember.CrewRole.MEDIC]
-	for i in range(3):
+	var first_gender = CrewMember.Gender.MALE if rng.randi() % 2 == 0 else CrewMember.Gender.FEMALE
+	var second_gender = CrewMember.Gender.FEMALE if first_gender == CrewMember.Gender.MALE else CrewMember.Gender.MALE
+	
+	# Primeiros 2 têm mesmo gênero
+	for i in range(2):
 		var member = CrewMember.new()
 		member.name = "Crew Member " + str(i + 1)
 		member.role = roles[i] if i < roles.size() else CrewMember.CrewRole.PILOT
+		member.gender = first_gender
 		crew.append(member)
+	
+	# Terceiro tem gênero diferente
+	var member = CrewMember.new()
+	member.name = "Crew Member 3"
+	member.role = roles[2] if roles.size() > 2 else CrewMember.CrewRole.MEDIC
+	member.gender = second_gender
+	crew.append(member)
 	
 	crew_changed.emit()
 
@@ -278,23 +284,40 @@ func _update_crew_status(hours: float):
 	else:
 		average_morale = 0.0
 
-func recruit_crew() -> bool:
-	"""Recruta um novo tripulante. Retorna true se sucesso"""
-	if crew.size() >= max_crew:
-		return false
+func try_birth_new_crew() -> bool:
+	"""Tenta nascer um novo tripulante baseado em casais na tripulação. Retorna true se nasceu"""
+	# Conta homens e mulheres vivos
+	var males = []
+	var females = []
 	
-	if not has_materials(recruitment_cost):
-		return false
+	for member in crew:
+		if member.is_alive:
+			if member.gender == CrewMember.Gender.MALE:
+				males.append(member)
+			elif member.gender == CrewMember.Gender.FEMALE:
+				females.append(member)
 	
-	if not consume_materials(recruitment_cost):
-		return false
+	# Calcula número de casais possíveis (mínimo entre homens e mulheres)
+	var couples = min(males.size(), females.size())
 	
-	var member = CrewMember.new()
-	member.name = "New Crew " + str(crew.size() + 1)
-	member.role = CrewMember.CrewRole.values()[randi() % CrewMember.CrewRole.size()]
-	crew.append(member)
-	crew_changed.emit()
-	return true
+	# Probabilidade baseada no número de casais (baixa probabilidade)
+	# Cada casal dá 5% de chance
+	var birth_chance = couples * 0.05
+	
+	if rng.randf() < birth_chance:
+		# Nasce um novo tripulante
+		var new_member = CrewMember.new()
+		new_member.name = "Baby " + str(crew.size() + 1)
+		# Gênero aleatório
+		new_member.gender = CrewMember.Gender.MALE if rng.randi() % 2 == 0 else CrewMember.Gender.FEMALE
+		# Role aleatório (bebê cresce e escolhe profissão)
+		new_member.role = CrewMember.CrewRole.values()[rng.randi() % CrewMember.CrewRole.size()]
+		# Bebê começa com menos habilidades (nível 1 em tudo)
+		crew.append(new_member)
+		crew_changed.emit()
+		return true
+	
+	return false
 
 func treat_crew_member(member: CrewMember) -> bool:
 	"""Trata um tripulante doente. Retorna true se sucesso"""
@@ -338,5 +361,13 @@ func get_alive_crew_count() -> int:
 	var count = 0
 	for member in crew:
 		if member.is_alive:
+			count += 1
+	return count
+
+func get_engineer_count() -> int:
+	"""Retorna número de engenheiros vivos"""
+	var count = 0
+	for member in crew:
+		if member.is_alive and member.role == CrewMember.CrewRole.ENGINEER:
 			count += 1
 	return count

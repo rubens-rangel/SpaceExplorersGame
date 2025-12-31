@@ -315,3 +315,4 @@ O jogo tem uma base sólida, mas precisa de mais conteúdo e variedade para mant
 
 Priorize melhorias que aumentem a rejogabilidade e o tempo de engajamento sem complicar demais a experiência.
 
+

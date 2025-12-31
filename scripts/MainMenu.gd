@@ -35,3 +35,4 @@ func _on_quit_button_pressed():
 	"""Sai do jogo"""
 	get_tree().quit()
 
+

@@ -194,3 +194,4 @@ O jogo usa sinais do Godot para comunicação desacoplada:
 - Sem loops pesados ou cálculos complexos
 - Escalável para milhares de setores
 
+

@@ -7,6 +7,8 @@ var id: int
 var position: Vector2  # Posição do sol no espaço
 var star_color: Color
 var resources: Dictionary = {}  # Recursos disponíveis no sistema (fuel, oxygen, materials)
+var initial_resources: Dictionary = {}  # Recursos iniciais (para calcular decréscimo)
+var exploration_count: int = 0  # Quantas vezes foi explorado
 var risk_level: int = 1
 var subsystems: Array[StarSystem] = []  # Subsistemas filhos
 
@@ -36,3 +38,33 @@ func set_resources(fuel: float, oxygen: float, materials: Dictionary):
 		"oxygen": oxygen,
 		"materials": materials
 	}
+	# Guarda recursos iniciais
+	initial_resources = {
+		"fuel": fuel,
+		"oxygen": oxygen,
+		"materials": materials.duplicate(true)  # Deep copy
+	}
+
+func on_explored():
+	"""Chamado quando o sistema é explorado - incrementa contador"""
+	exploration_count += 1
+	_update_resources_after_exploration()
+
+func _update_resources_after_exploration():
+	"""Atualiza recursos após exploração (reduz progressivamente)"""
+	# Redução: 100% primeira vez, 50% segunda, 30% terceira, 15% quarta, 5% quinta+
+	# Depois de 5 explorações, recursos ficam muito baixos mas não zeram
+	var reduction_rates = [1.0, 0.5, 0.3, 0.15, 0.05]
+	var reduction = reduction_rates[min(exploration_count, reduction_rates.size() - 1)]
+	
+	# Atualiza fuel e oxygen
+	if initial_resources.has("fuel"):
+		resources.fuel = initial_resources.fuel * reduction
+	if initial_resources.has("oxygen"):
+		resources.oxygen = initial_resources.oxygen * reduction
+	
+	# Atualiza materiais
+	if initial_resources.has("materials") and resources.has("materials"):
+		for mat_type in initial_resources.materials:
+			if mat_type in resources.materials:
+				resources.materials[mat_type] = initial_resources.materials[mat_type] * reduction

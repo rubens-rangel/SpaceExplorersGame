@@ -25,7 +25,7 @@ extends Control
 @onready var crew_menu_button = $UIOverlay/CrewMenuButton
 @onready var crew_menu = $UIOverlay/CrewMenu
 @onready var crew_list = $UIOverlay/CrewMenu/ScrollContainer/CrewList
-@onready var close_crew_button = $UIOverlay/CrewMenu/CloseButton
+# close_crew_button removido - não será mais usado
 
 # Upgrades Menu
 @onready var upgrades_menu_button = $UIOverlay/UpgradesMenuButton
@@ -35,15 +35,18 @@ extends Control
 
 # Buttons
 @onready var repair_button = $UIOverlay/ActionsPanel/RepairButton
+@onready var back_button = $UIOverlay/ActionsPanel/BackButton
 
 # New panels (will be created dynamically)
 var research_panel: Panel
 var discoveries_panel: Panel
 var info_panel: Panel
+var esc_menu: Panel = null  # Referência ao menu ESC
 
 var game_manager: GameManager
 var crew_sprites: Dictionary = {}  # Dictionary mapping CrewMember to their sprite
 var room_sprites: Dictionary = {}  # Dictionary mapping rooms to their sprites
+var materials_container: VBoxContainer = null  # Container para materiais individuais
 
 func _ready():
 	game_manager = GameManager
@@ -69,13 +72,19 @@ func _ready():
 	crew_menu.visible = false
 	old_crew_panel.visible = false
 	
-	# Cria novos painéis
-	_create_research_panel()
-	_create_discoveries_panel()
-	_create_info_panel()
+	# Remove botão Close do crew menu (usuário fecha clicando no botão novamente)
+	var close_btn = $UIOverlay/CrewMenu.get_node_or_null("CloseButton")
+	if close_btn:
+		close_btn.visible = false
 	
-	# Adiciona botões para abrir painéis
+	# Adiciona botões para abrir painéis (cria painéis unificados)
 	_add_menu_buttons()
+	
+	# Cria menu ESC
+	_create_esc_menu()
+	
+	# Estiliza botões e move Repair/Return para canto direito
+	_style_buttons()
 
 func _setup_hud_icons():
 	"""Configura os ícones do HUD"""
@@ -279,8 +288,11 @@ func _update_ui():
 	var total_materials = ship.get_total_materials()
 	materials_label.text = str(int(total_materials)) + "/" + str(int(ship.max_materials))
 	
+	# Atualiza display de materiais individuais
+	_update_materials_display()
+	
 	integrity_label.text = str(int(ship.integrity)) + "/" + str(int(ship.max_integrity))
-	crew_label.text = str(ship.get_alive_crew_count()) + "/" + str(ship.max_crew)
+	crew_label.text = str(ship.get_alive_crew_count())  # Não mostra max_crew (crescimento natural)
 	
 	# Cores de alerta
 	if ship.fuel < ship.max_fuel * 0.3:
@@ -302,154 +314,47 @@ func _update_ui():
 	var alive_crew = ship.get_alive_crew_count()
 	repair_button.disabled = (alive_crew == 0) or (ship.integrity >= ship.max_integrity)
 
+func _update_materials_display():
+	"""Atualiza o display de materiais individuais no HUD"""
+	if not game_manager or not game_manager.ship:
+		return
+	
+	var ship = game_manager.ship
+	
+	# Cria container de materiais se não existir
+	if not materials_container:
+		materials_container = VBoxContainer.new()
+		materials_container.name = "MaterialsList"
+		materials_container.add_theme_constant_override("separation", 4)
+		
+		# Adiciona após a linha de materiais
+		var materials_row = materials_icon.get_parent()
+		var parent_container = materials_row.get_parent()
+		var materials_row_index = materials_row.get_index()
+		parent_container.add_child(materials_container)
+		parent_container.move_child(materials_container, materials_row_index + 1)
+	
+	# Remove labels anteriores
+	for child in materials_container.get_children():
+		child.queue_free()
+	
+	# Adiciona materiais individuais
+	if ship.materials and ship.materials.size() > 0:
+		for material_type in ship.materials:
+			var amount = ship.materials[material_type]
+			if amount > 0:  # Só mostra materiais com quantidade > 0
+				var mat_label = Label.new()
+				var mat_name = MaterialType.get_type_name(int(material_type))
+				mat_label.text = "  • " + mat_name + ": " + str(int(amount))
+				mat_label.add_theme_color_override("font_color", MaterialType.get_type_color(int(material_type)))
+				mat_label.add_theme_font_size_override("font_size", 10)
+				materials_container.add_child(mat_label)
+
 func _update_crew_visuals():
 	"""Atualiza visualização da tripulação"""
 	_create_crew_visuals()
 
-func _create_research_panel():
-	"""Cria painel de pesquisa/tecnologia"""
-	research_panel = Panel.new()
-	research_panel.name = "ResearchPanel"
-	research_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	research_panel.offset_left = 20
-	research_panel.offset_top = 20
-	research_panel.offset_right = -20
-	research_panel.offset_bottom = -20
-	research_panel.visible = false
-	
-	var bg = ColorRect.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.15, 0.15, 0.2, 0.95)
-	research_panel.add_child(bg)
-	
-	var vbox = VBoxContainer.new()
-	vbox.name = "VBoxContainer"
-	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_left = 10
-	vbox.offset_top = 10
-	vbox.offset_right = -10
-	vbox.offset_bottom = -10
-	research_panel.add_child(vbox)
-	
-	var title = Label.new()
-	title.text = "Technology Research"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 20)
-	vbox.add_child(title)
-	
-	var current_research_label = Label.new()
-	current_research_label.name = "CurrentResearch"
-	current_research_label.text = "No active research"
-	vbox.add_child(current_research_label)
-	
-	var scroll = ScrollContainer.new()
-	scroll.name = "ScrollContainer"
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(scroll)
-	
-	var tech_list = VBoxContainer.new()
-	tech_list.name = "TechList"
-	tech_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(tech_list)
-	
-	var close_btn = Button.new()
-	close_btn.text = "Close"
-	close_btn.pressed.connect(func(): research_panel.visible = false)
-	vbox.add_child(close_btn)
-	
-	$UIOverlay.add_child(research_panel)
-
-func _create_discoveries_panel():
-	"""Cria painel de descobertas"""
-	discoveries_panel = Panel.new()
-	discoveries_panel.name = "DiscoveriesPanel"
-	discoveries_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	discoveries_panel.offset_left = 20
-	discoveries_panel.offset_top = 20
-	discoveries_panel.offset_right = -20
-	discoveries_panel.offset_bottom = -20
-	discoveries_panel.visible = false
-	
-	var bg = ColorRect.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.15, 0.15, 0.2, 0.95)
-	discoveries_panel.add_child(bg)
-	
-	var vbox = VBoxContainer.new()
-	vbox.name = "VBoxContainer"
-	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_left = 10
-	vbox.offset_top = 10
-	vbox.offset_right = -10
-	vbox.offset_bottom = -10
-	discoveries_panel.add_child(vbox)
-	
-	var title = Label.new()
-	title.text = "Discoveries & Achievements"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 20)
-	vbox.add_child(title)
-	
-	var scroll = ScrollContainer.new()
-	scroll.name = "ScrollContainer"
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(scroll)
-	
-	var disc_list = VBoxContainer.new()
-	disc_list.name = "DiscoveriesList"
-	disc_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(disc_list)
-	
-	var close_btn = Button.new()
-	close_btn.text = "Close"
-	close_btn.pressed.connect(func(): discoveries_panel.visible = false)
-	vbox.add_child(close_btn)
-	
-	$UIOverlay.add_child(discoveries_panel)
-
-func _create_info_panel():
-	"""Cria painel de informações/estatísticas"""
-	info_panel = Panel.new()
-	info_panel.name = "InfoPanel"
-	info_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	info_panel.offset_left = 20
-	info_panel.offset_top = 20
-	info_panel.offset_right = -20
-	info_panel.offset_bottom = -20
-	info_panel.visible = false
-	
-	var bg = ColorRect.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.15, 0.15, 0.2, 0.95)
-	info_panel.add_child(bg)
-	
-	var vbox = VBoxContainer.new()
-	vbox.name = "VBoxContainer"
-	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_left = 10
-	vbox.offset_top = 10
-	vbox.offset_right = -10
-	vbox.offset_bottom = -10
-	info_panel.add_child(vbox)
-	
-	var title = Label.new()
-	title.text = "Statistics & Information"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 20)
-	vbox.add_child(title)
-	
-	var stats_label = Label.new()
-	stats_label.name = "StatsLabel"
-	stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stats_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(stats_label)
-	
-	var close_btn = Button.new()
-	close_btn.text = "Close"
-	close_btn.pressed.connect(func(): info_panel.visible = false)
-	vbox.add_child(close_btn)
-	
-	$UIOverlay.add_child(info_panel)
+# Painéis antigos removidos - agora usamos _add_menu_buttons() que cria painel unificado
 
 func _update_research_panel():
 	"""Atualiza painel de pesquisa"""
@@ -459,8 +364,13 @@ func _update_research_panel():
 	if not game_manager or not game_manager.technology_tree:
 		return
 	
-	var current_label = research_panel.get_node_or_null("VBoxContainer/CurrentResearch")
-	var tech_list = research_panel.get_node_or_null("VBoxContainer/ScrollContainer/TechList")
+	var tab_container = research_panel.get_node_or_null("TabContainer")
+	if not tab_container:
+		return
+	
+	var research_tab = tab_container.get_tab_control(0)
+	var current_label = research_tab.get_node_or_null("CurrentResearch")
+	var tech_list = research_tab.get_node_or_null("ScrollContainer/TechList")
 	
 	if not current_label or not tech_list:
 		return
@@ -471,9 +381,8 @@ func _update_research_panel():
 	
 	# Mostra pesquisa atual
 	if game_manager.technology_tree.current_research != "":
-		var tech = game_manager.technology_tree.technologies[game_manager.technology_tree.current_research]
-		var progress = game_manager.technology_tree.research_progress * 100.0
-		current_label.text = "Researching: " + tech.name + " (" + str(int(progress)) + "%)"
+		var progress_text = game_manager.technology_tree.get_research_progress_text()
+		current_label.text = "Researching: " + progress_text
 	else:
 		current_label.text = "No active research"
 	
@@ -549,7 +458,12 @@ func _update_discoveries_panel():
 	if not game_manager or not game_manager.discovery_system:
 		return
 	
-	var disc_list = discoveries_panel.get_node_or_null("VBoxContainer/ScrollContainer/DiscoveriesList")
+	var tab_container = discoveries_panel.get_node_or_null("TabContainer")
+	if not tab_container:
+		return
+	
+	var discoveries_tab = tab_container.get_tab_control(1)
+	var disc_list = discoveries_tab.get_node_or_null("ScrollContainer/DiscoveriesList")
 	
 	if not disc_list:
 		return
@@ -589,14 +503,22 @@ func _update_discoveries_panel():
 
 func _update_info_panel():
 	"""Atualiza painel de informações"""
-	if not info_panel or not info_panel.visible:
+	if not info_panel:
 		return
 	
 	if not game_manager or not game_manager.discovery_system:
 		return
 	
-	var stats_label = info_panel.get_node_or_null("VBoxContainer/StatsLabel")
+	var tab_container = info_panel.get_node_or_null("TabContainer")
+	if not tab_container:
+		return
 	
+	# Acessa a aba Statistics (índice 2)
+	var stats_tab = tab_container.get_child(2)
+	if not stats_tab:
+		return
+	
+	var stats_label = stats_tab.get_node_or_null("StatsLabel")
 	if not stats_label:
 		return
 	
@@ -621,40 +543,131 @@ func _update_info_panel():
 	stats_label.text = text
 
 func _add_menu_buttons():
-	"""Adiciona botões para abrir os novos painéis"""
-	var buttons_container = HBoxContainer.new()
-	buttons_container.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	buttons_container.offset_left = 20
-	buttons_container.offset_top = 20
-	buttons_container.offset_right = 500
-	buttons_container.offset_bottom = 80
-	buttons_container.add_theme_constant_override("separation", 10)
+	"""Adiciona botões para abrir os novos painéis - agora em uma janela única com abas"""
+	# Cria um painel único com TabContainer
+	var unified_panel = Panel.new()
+	unified_panel.name = "UnifiedInfoPanel"
+	unified_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	unified_panel.offset_left = 20
+	unified_panel.offset_top = 20
+	unified_panel.offset_right = -20
+	unified_panel.offset_bottom = -20
+	unified_panel.visible = false
 	
-	var research_btn = Button.new()
-	research_btn.text = "Research"
-	research_btn.pressed.connect(func(): 
-		research_panel.visible = true
+	var bg = ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.15, 0.15, 0.2, 0.95)
+	unified_panel.add_child(bg)
+	
+	# TabContainer para alternar entre as abas
+	var tab_container = TabContainer.new()
+	tab_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tab_container.offset_left = 10
+	tab_container.offset_top = 10
+	tab_container.offset_right = -10
+	tab_container.offset_bottom = -50
+	unified_panel.add_child(tab_container)
+	
+	# Aba Research
+	var research_tab = VBoxContainer.new()
+	research_tab.name = "ResearchTab"
+	var research_title = Label.new()
+	research_title.text = "Technology Research"
+	research_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	research_title.add_theme_font_size_override("font_size", 20)
+	research_tab.add_child(research_title)
+	
+	var current_research_label = Label.new()
+	current_research_label.name = "CurrentResearch"
+	current_research_label.text = "No active research"
+	research_tab.add_child(current_research_label)
+	
+	var research_scroll = ScrollContainer.new()
+	research_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	research_tab.add_child(research_scroll)
+	
+	var tech_list = VBoxContainer.new()
+	tech_list.name = "TechList"
+	tech_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	research_scroll.add_child(tech_list)
+	
+	tab_container.add_child(research_tab)
+	tab_container.set_tab_title(0, "Research")
+	
+	# Aba Discoveries
+	var discoveries_tab = VBoxContainer.new()
+	discoveries_tab.name = "DiscoveriesTab"
+	var discoveries_title = Label.new()
+	discoveries_title.text = "Discoveries & Achievements"
+	discoveries_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	discoveries_title.add_theme_font_size_override("font_size", 20)
+	discoveries_tab.add_child(discoveries_title)
+	
+	var discoveries_scroll = ScrollContainer.new()
+	discoveries_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	discoveries_tab.add_child(discoveries_scroll)
+	
+	var disc_list = VBoxContainer.new()
+	disc_list.name = "DiscoveriesList"
+	disc_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	discoveries_scroll.add_child(disc_list)
+	
+	tab_container.add_child(discoveries_tab)
+	tab_container.set_tab_title(1, "Discoveries")
+	
+	# Aba Statistics
+	var stats_tab = VBoxContainer.new()
+	stats_tab.name = "StatsTab"
+	var stats_title = Label.new()
+	stats_title.text = "Statistics & Information"
+	stats_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stats_title.add_theme_font_size_override("font_size", 20)
+	stats_tab.add_child(stats_title)
+	
+	var stats_label = Label.new()
+	stats_label.name = "StatsLabel"
+	stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stats_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stats_tab.add_child(stats_label)
+	
+	tab_container.add_child(stats_tab)
+	tab_container.set_tab_title(2, "Statistics")
+	
+	# Botão de fechar
+	var close_btn = Button.new()
+	close_btn.text = "Close"
+	close_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	close_btn.offset_left = -110
+	close_btn.offset_top = -40
+	close_btn.offset_right = -10
+	close_btn.offset_bottom = -10
+	close_btn.pressed.connect(func(): unified_panel.visible = false)
+	unified_panel.add_child(close_btn)
+	
+	# Atualiza referências dos painéis para usar o novo painel unificado
+	research_panel = unified_panel
+	discoveries_panel = unified_panel
+	info_panel = unified_panel
+	
+	# Botão para abrir o painel unificado (adicionado ANTES do painel para ficar atrás)
+	var open_btn = Button.new()
+	open_btn.name = "InfoButton"
+	open_btn.text = "Info"
+	open_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	open_btn.offset_left = 20  # Mais à esquerda
+	open_btn.offset_top = 20
+	open_btn.offset_right = 120
+	open_btn.offset_bottom = 60
+	open_btn.pressed.connect(func(): 
+		unified_panel.visible = true
 		_update_research_panel()
-	)
-	buttons_container.add_child(research_btn)
-	
-	var discoveries_btn = Button.new()
-	discoveries_btn.text = "Discoveries"
-	discoveries_btn.pressed.connect(func(): 
-		discoveries_panel.visible = true
 		_update_discoveries_panel()
-	)
-	buttons_container.add_child(discoveries_btn)
-	
-	var info_btn = Button.new()
-	info_btn.text = "Statistics"
-	info_btn.pressed.connect(func(): 
-		info_panel.visible = true
 		_update_info_panel()
 	)
-	buttons_container.add_child(info_btn)
+	$UIOverlay.add_child(open_btn)  # Adiciona botão PRIMEIRO (fica atrás)
 	
-	$UIOverlay.add_child(buttons_container)
+	# Adiciona painel DEPOIS do botão (fica por cima)
+	$UIOverlay.add_child(unified_panel)
 
 func _update_crew_management_panel():
 	"""Atualiza painel de gerenciamento de tripulação"""
@@ -671,30 +684,7 @@ func _update_crew_management_panel():
 		var crew_item = _create_crew_item(member, i)
 		crew_list.add_child(crew_item)
 	
-	# Adiciona botão de recrutamento
-	var recruit_container = HBoxContainer.new()
-	var recruit_label = Label.new()
-	recruit_label.text = "Recruit New Crew (" + str(game_manager.ship.recruitment_cost) + " Materials)"
-	recruit_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	recruit_container.add_child(recruit_label)
-	
-	var recruit_btn = Button.new()
-	recruit_btn.text = "Recruit"
-	if game_manager.ship.crew.size() >= game_manager.ship.max_crew:
-		recruit_btn.disabled = true
-		recruit_btn.text = "Max Crew"
-	elif game_manager.ship.materials < game_manager.ship.recruitment_cost:
-		recruit_btn.disabled = true
-	recruit_btn.pressed.connect(func(): _on_recruit_crew())
-	recruit_container.add_child(recruit_btn)
-	crew_list.add_child(recruit_container)
-
-func _on_recruit_crew():
-	"""Recruta novo tripulante"""
-	if game_manager.ship.recruit_crew():
-		_update_crew_management_panel()
-		_update_crew_visuals()
-		_update_ui()
+	# Sistema de recrutamento removido - tripulação cresce naturalmente através de nascimentos
 
 func _create_crew_item(member: CrewMember, index: int) -> Control:
 	"""Cria um item de UI para gerenciar um membro da tripulação"""
@@ -713,9 +703,10 @@ func _create_crew_item(member: CrewMember, index: int) -> Control:
 	var top_row = HBoxContainer.new()
 	top_row.custom_minimum_size = Vector2(0, 30)
 	
-	# Nome
+	# Nome com gênero
+	var gender_symbol = "♂" if member.gender == CrewMember.Gender.MALE else "♀"
 	var name_label = Label.new()
-	name_label.text = member.name
+	name_label.text = member.name + " " + gender_symbol
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.add_theme_font_size_override("font_size", 14)
 	if not member.is_alive:
@@ -872,6 +863,127 @@ func _on_menu_button_pressed():
 	"""Volta para o menu principal"""
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 
+func _create_esc_menu():
+	"""Cria menu que aparece ao pressionar ESC"""
+	esc_menu = Panel.new()
+	esc_menu.name = "ESCMenu"
+	esc_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	esc_menu.visible = false
+	esc_menu.z_index = 100  # Fica acima de tudo
+	
+	var bg = ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0, 0, 0, 0.7)  # Fundo escuro semi-transparente
+	esc_menu.add_child(bg)
+	
+	var menu_container = VBoxContainer.new()
+	menu_container.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	menu_container.offset_left = -150
+	menu_container.offset_top = -150
+	menu_container.offset_right = 150
+	menu_container.offset_bottom = 150
+	menu_container.add_theme_constant_override("separation", 10)
+	esc_menu.add_child(menu_container)
+	
+	var title = Label.new()
+	title.text = "MENU"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	menu_container.add_child(title)
+	
+	var save_btn = Button.new()
+	save_btn.text = "Save Game"
+	save_btn.custom_minimum_size = Vector2(200, 40)
+	save_btn.disabled = true  # Bloqueado temporariamente
+	menu_container.add_child(save_btn)
+	
+	var load_btn = Button.new()
+	load_btn.text = "Load Game"
+	load_btn.custom_minimum_size = Vector2(200, 40)
+	load_btn.disabled = true  # Bloqueado temporariamente
+	menu_container.add_child(load_btn)
+	
+	var resume_btn = Button.new()
+	resume_btn.text = "Resume"
+	resume_btn.custom_minimum_size = Vector2(200, 40)
+	resume_btn.pressed.connect(_on_resume_pressed)
+	menu_container.add_child(resume_btn)
+	
+	var main_menu_btn = Button.new()
+	main_menu_btn.text = "Main Menu"
+	main_menu_btn.custom_minimum_size = Vector2(200, 40)
+	main_menu_btn.pressed.connect(_on_main_menu_pressed)
+	menu_container.add_child(main_menu_btn)
+	
+	var quit_btn = Button.new()
+	quit_btn.text = "Quit Game"
+	quit_btn.custom_minimum_size = Vector2(200, 40)
+	quit_btn.pressed.connect(_on_quit_pressed)
+	menu_container.add_child(quit_btn)
+	
+	$UIOverlay.add_child(esc_menu)
+	
+	# Conecta ESC para abrir/fechar menu
+	set_process_input(true)
+
+func _on_resume_pressed():
+	"""Retoma o jogo"""
+	if esc_menu:
+		esc_menu.visible = false
+		get_tree().paused = false
+
+func _on_main_menu_pressed():
+	"""Volta para o menu principal"""
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+func _on_quit_pressed():
+	"""Fecha o jogo"""
+	get_tree().quit()
+
+func _input(event: InputEvent):
+	"""Detecta ESC para abrir/fechar menu"""
+	if event.is_action_pressed("ui_cancel"):  # ESC key
+		if esc_menu:
+			esc_menu.visible = not esc_menu.visible
+			get_tree().paused = esc_menu.visible
+
+# Funções _on_save_game e _on_load_game removidas - botões estão desabilitados
+
+func _style_buttons():
+	"""Estiliza botões e move Repair/Return para canto direito"""
+	# Move ActionsPanel para canto direito
+	var actions_panel = $UIOverlay/ActionsPanel
+	if actions_panel:
+		actions_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		actions_panel.offset_left = -220
+		actions_panel.offset_top = -120
+		actions_panel.offset_right = -20
+		actions_panel.offset_bottom = -20
+		
+		# Estiliza botões
+		if repair_button:
+			repair_button.custom_minimum_size = Vector2(180, 40)
+			repair_button.add_theme_color_override("font_color", Color(0.9, 0.9, 1.0))
+		
+		if back_button:
+			back_button.custom_minimum_size = Vector2(180, 40)
+			back_button.add_theme_color_override("font_color", Color(0.9, 0.9, 1.0))
+		
+		# Remove MenuButton (não será mais exibido)
+		var menu_button = actions_panel.get_node_or_null("MenuButton")
+		if menu_button:
+			menu_button.visible = false
+	
+	# Estiliza outros botões
+	if upgrades_menu_button:
+		upgrades_menu_button.custom_minimum_size = Vector2(150, 35)
+		upgrades_menu_button.add_theme_color_override("font_color", Color(0.9, 0.9, 1.0))
+	
+	if crew_menu_button:
+		crew_menu_button.custom_minimum_size = Vector2(150, 35)
+		crew_menu_button.add_theme_color_override("font_color", Color(0.9, 0.9, 1.0))
+
 func _update_upgrades_panel():
 	"""Atualiza painel de upgrades das salas"""
 	# Remove itens antigos
@@ -974,19 +1086,26 @@ func _on_upgrade_room(room_type: ShipInterior.ShipRoom):
 		_update_ui()
 
 func _on_upgrades_menu_button_pressed():
-	"""Abre o menu de upgrades"""
-	upgrades_menu.visible = true
-	_update_upgrades_panel()
+	"""Abre/fecha o menu de upgrades (toggle)"""
+	upgrades_menu.visible = not upgrades_menu.visible
+	if upgrades_menu.visible:
+		_update_upgrades_panel()
+		# Fecha crew menu se estiver aberto
+		crew_menu.visible = false
 
 func _on_close_upgrades_menu_pressed():
 	"""Fecha o menu de upgrades"""
 	upgrades_menu.visible = false
 
 func _on_crew_menu_button_pressed():
-	"""Abre o menu de gerenciamento de tripulação"""
-	crew_menu.visible = true
-	_update_crew_management_panel()
+	"""Abre/fecha o menu de gerenciamento de tripulação (toggle)"""
+	crew_menu.visible = not crew_menu.visible
+	if crew_menu.visible:
+		_update_crew_management_panel()
+		# Fecha upgrades menu se estiver aberto
+		upgrades_menu.visible = false
 
 func _on_close_crew_menu_pressed():
 	"""Fecha o menu de gerenciamento de tripulação"""
+	# Função mantida para compatibilidade, mas o botão Close foi removido
 	crew_menu.visible = false

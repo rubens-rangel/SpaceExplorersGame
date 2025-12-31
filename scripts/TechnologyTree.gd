@@ -5,7 +5,8 @@ class_name TechnologyTree
 var technologies: Dictionary = {}
 var researched_techs: Array[String] = []
 var current_research: String = ""  # ID da tecnologia sendo pesquisada
-var research_progress: float = 0.0
+var research_progress: float = 0.0  # Progresso atual (0.0 a 1.0)
+var research_points_collected: int = 0  # Pontos de pesquisa coletados (engenheiros × viagens)
 
 func _init():
 	_initialize_technologies()
@@ -20,7 +21,7 @@ func _initialize_technologies():
 		"Increases fuel efficiency by 10%",
 		Technology.TechCategory.EFFICIENCY,
 		{"iron": 15, "aluminum": 10},
-		1.0
+		5  # 5 pontos de pesquisa
 	))
 	
 	_add_tech(Technology.new(
@@ -29,7 +30,7 @@ func _initialize_technologies():
 		"Increases fuel efficiency by 20%",
 		Technology.TechCategory.EFFICIENCY,
 		{"iron": 30, "aluminum": 20, "uranium": 10},
-		2.0
+		10  # 10 pontos de pesquisa
 	), ["fuel_efficiency_1"])
 	
 	_add_tech(Technology.new(
@@ -38,7 +39,7 @@ func _initialize_technologies():
 		"Reduces oxygen consumption by 10%",
 		Technology.TechCategory.EFFICIENCY,
 		{"aluminum": 20},
-		1.0
+		5  # 5 pontos de pesquisa
 	))
 	
 	# Sensores
@@ -48,7 +49,7 @@ func _initialize_technologies():
 		"Detect special events from further away",
 		Technology.TechCategory.SENSORS,
 		{"uranium": 20, "aluminum": 15},
-		1.5
+		8  # 8 pontos de pesquisa
 	))
 	
 	_add_tech(Technology.new(
@@ -57,7 +58,7 @@ func _initialize_technologies():
 		"More accurate resource detection on planets",
 		Technology.TechCategory.SENSORS,
 		{"aluminum": 15, "iron": 10},
-		1.0
+		5  # 5 pontos de pesquisa
 	))
 	
 	# Exploração
@@ -67,7 +68,7 @@ func _initialize_technologies():
 		"Reduces damage from dangerous planets",
 		Technology.TechCategory.EXPLORATION,
 		{"titanium": 10, "iron": 20},
-		2.0
+		15  # 15 pontos de pesquisa
 	))
 	
 	_add_tech(Technology.new(
@@ -76,7 +77,7 @@ func _initialize_technologies():
 		"Increases resource collection efficiency",
 		Technology.TechCategory.EXPLORATION,
 		{"aluminum": 20, "iron": 15},
-		1.5
+		10  # 10 pontos de pesquisa
 	))
 	
 	# Produção
@@ -86,7 +87,7 @@ func _initialize_technologies():
 		"Convert materials more efficiently",
 		Technology.TechCategory.PRODUCTION,
 		{"uranium": 15, "crystal": 5},
-		1.0
+		5  # 5 pontos de pesquisa
 	))
 
 func _add_tech(tech: Technology, prereqs: Array[String] = []):
@@ -108,19 +109,29 @@ func start_research(tech_id: String) -> bool:
 	
 	current_research = tech_id
 	research_progress = 0.0
+	research_points_collected = 0  # Reset pontos ao iniciar nova pesquisa
 	return true
 
-func update_research(delta_time: float, lab_level: int):
-	"""Atualiza progresso da pesquisa"""
+func add_research_points(engineers_count: int):
+	"""Adiciona pontos de pesquisa baseado no número de engenheiros (chamado após cada viagem)"""
 	if current_research == "":
 		return
 	
-	var tech = technologies[current_research]
-	var speed_multiplier = 1.0 + (lab_level - 1) * 0.1
-	research_progress += delta_time / (tech.research_time * speed_multiplier)
+	# Cada engenheiro contribui com 1 ponto por viagem
+	research_points_collected += engineers_count
 	
-	if research_progress >= 1.0:
-		complete_research()
+	# Atualiza progresso
+	var tech = technologies[current_research]
+	if tech.research_points > 0:
+		research_progress = float(research_points_collected) / float(tech.research_points)
+		
+		if research_progress >= 1.0:
+			complete_research()
+
+func update_research(delta_time: float, lab_level: int):
+	"""Atualiza progresso da pesquisa (deprecated - agora usa pontos)"""
+	# Mantido para compatibilidade, mas não é mais usado
+	pass
 
 func complete_research():
 	"""Completa a pesquisa atual"""
@@ -132,6 +143,18 @@ func complete_research():
 	researched_techs.append(current_research)
 	current_research = ""
 	research_progress = 0.0
+	research_points_collected = 0  # Reset pontos após completar
+
+func get_research_progress_text() -> String:
+	"""Retorna texto descrevendo o progresso da pesquisa atual"""
+	if current_research == "":
+		return "No active research"
+	
+	var tech = technologies[current_research]
+	if tech.research_points > 0:
+		return tech.name + " (" + str(research_points_collected) + "/" + str(tech.research_points) + " points)"
+	else:
+		return tech.name + " (Progress: " + str(int(research_progress * 100)) + "%)"
 
 func get_researchable_techs() -> Array[Technology]:
 	"""Retorna tecnologias que podem ser pesquisadas"""

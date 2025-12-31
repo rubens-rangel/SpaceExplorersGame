@@ -14,6 +14,7 @@ func _initialize_statistics():
 	statistics = {
 		"planets_explored": 0,
 		"sectors_traveled": 0,
+		"travels_made": 0,  # Número de viagens entre sistemas
 		"resources_collected": {"fuel": 0.0, "oxygen": 0.0, "materials": 0.0},
 		"events_encountered": {},
 		"crew_lost": 0,
@@ -64,6 +65,14 @@ func record_resource_collected(resource_type: String, amount: float):
 func record_sector_traveled():
 	"""Registra viagem para novo setor"""
 	statistics.sectors_traveled += 1
+
+func record_travel():
+	"""Registra uma viagem entre sistemas"""
+	statistics.travels_made += 1
+
+func get_travel_count() -> int:
+	"""Retorna o número de viagens realizadas"""
+	return statistics.get("travels_made", 0)
 
 func record_upgrade():
 	"""Registra upgrade realizado"""
@@ -159,4 +168,5 @@ func get_recent_discoveries(count: int = 10) -> Array[Dictionary]:
 	var sorted = discoveries.duplicate()
 	sorted.reverse()
 	return sorted.slice(0, min(count, sorted.size()))
+
 

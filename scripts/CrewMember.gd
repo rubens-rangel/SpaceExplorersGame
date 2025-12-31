@@ -11,9 +11,15 @@ enum CrewRole {
 	SECURITY    # Segurança
 }
 
+enum Gender {
+	MALE,   # Homem
+	FEMALE  # Mulher
+}
+
 var name: String = "Unknown"
 var is_alive: bool = true
 var role: CrewRole = CrewRole.PILOT
+var gender: Gender = Gender.MALE  # Gênero do tripulante
 var skill_repair: float = 1.0  # Habilidade de reparo (0-2)
 var skill_exploration: float = 1.0  # Habilidade de exploração
 var current_room: String = "Bridge"  # Sala atual

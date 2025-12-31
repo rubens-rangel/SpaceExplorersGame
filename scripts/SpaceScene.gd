@@ -37,10 +37,20 @@ var game_manager: GameManager
 var planet_generator: PlanetGenerator
 var current_system: StarSystem = null  # Sistema atual onde a nave está
 var available_systems: Array[StarSystem] = []  # Sistemas disponíveis para escolha no nível atual
+var esc_menu: Panel = null  # Referência ao menu ESC
 var path_taken: Array[StarSystem] = []  # Caminho que o jogador escolheu (linear)
 var root_systems: Array[StarSystem] = []  # Sistemas raiz iniciais
 var hovered_system: StarSystem = null
 var next_system_id: int = 0  # Próximo ID disponível para novos sistemas
+var is_navigating: bool = false  # Flag para animação de navegação
+var base_zoom: float = 1.0  # Zoom base do SpaceView
+var is_dragging: bool = false  # Flag para arrasto do mapa
+var drag_start_position: Vector2 = Vector2.ZERO  # Posição inicial do arrasto
+var materials_container: VBoxContainer = null  # Container para materiais individuais
+var min_zoom: float = 0.2  # Zoom mínimo (mais afastado)
+var max_zoom: float = 3.0  # Zoom máximo (mais próximo)
+var zoom_speed: float = 0.1  # Velocidade do zoom
+var is_dragging_left: bool = false  # Flag para arrasto com botão esquerdo (quando não clica em sistema)
 
 func _ready():
 	# Obtém GameManager (AutoLoad)
@@ -72,7 +82,53 @@ func _ready():
 	# Mas vamos adicionar um método alternativo de detecção de clique
 	set_process_input(true)
 	
+	# Inicializa zoom e posição do SpaceView
+	space_view.scale = Vector2(1.0, 1.0)
+	space_view.position = Vector2.ZERO
+	base_zoom = 1.0
+	
+	# Ajusta posição e transparência do painel de informações do sistema
+	_adjust_system_info_panel()
+	
+	# Inicializa visualização de navegação
 	_update_ui()
+	_update_selection_visual()
+	
+	# Cria menu ESC
+	_create_esc_menu()
+	
+	# Remove botão Main Menu da interface
+	if menu_button:
+		menu_button.visible = false
+
+func _adjust_system_info_panel():
+	"""Ajusta o painel de informações do sistema para canto superior direito com mais transparência"""
+	var planet_info_panel = $UIOverlay/PlanetInfoPanel
+	if planet_info_panel:
+		# Move para canto superior direito - define anchors e offsets diretamente
+		planet_info_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT, true)
+		planet_info_panel.offset_left = -350
+		planet_info_panel.offset_top = 20
+		planet_info_panel.offset_right = -20
+		planet_info_panel.offset_bottom = 300
+		
+		
+		# Aumenta transparência do painel (modifica o modulate)
+		planet_info_panel.modulate = Color(1.0, 1.0, 1.0, 0.7)  # 70% de opacidade
+		
+		# Tenta encontrar ou criar background para ajustar transparência
+		var bg = planet_info_panel.get_node_or_null("Background")
+		if not bg:
+			# Cria background se não existir
+			bg = ColorRect.new()
+			bg.name = "Background"
+			bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			planet_info_panel.add_child(bg)
+			planet_info_panel.move_child(bg, 0)  # Move para primeiro (atrás)
+		
+		# Ajusta cor com mais transparência
+		if bg is ColorRect:
+			bg.color = Color(0.1, 0.1, 0.15, 0.5)  # Mais transparente
 
 func _setup_hud_icons():
 	"""Configura os ícones do HUD"""
@@ -92,16 +148,19 @@ func _setup_hud_icons():
 	crew_icon.custom_minimum_size = Vector2(24, 24)
 
 func _create_stars():
-	"""Cria estrelas animadas no fundo"""
+	"""Cria estrelas animadas no fundo (mais estrelas para sensação de espaço)"""
 	var viewport_size = get_viewport_rect().size
-	for i in range(200):
+	# Mais estrelas para dar sensação de espaço vasto
+	for i in range(400):  # Aumentado de 200 para 400
 		var star = ColorRect.new()
 		star.size = Vector2(randf_range(1, 2), randf_range(1, 2))
-		star.color = Color(1, 1, 1, randf_range(0.4, 0.9))
+		star.color = Color(1, 1, 1, randf_range(0.3, 0.8))
+		# Distribui em área maior para dar sensação de espaço infinito
 		star.position = Vector2(
-			randf() * viewport_size.x,
-			randf() * viewport_size.y
+			randf() * viewport_size.x * 3 - viewport_size.x,  # Área 3x maior
+			randf() * viewport_size.y * 3 - viewport_size.y
 		)
+		star.name = "BackgroundStar_" + str(i)
 		stars_node.add_child(star)
 		
 		# Adiciona animação de brilho
@@ -117,7 +176,7 @@ func _create_ship_visual():
 		child.queue_free()
 	
 	var ship_sprite = Node2D.new()
-	ship_sprite.position = Vector2(150, get_viewport_rect().size.y / 2)
+	# NÃO define posição inicial - será controlada por _update_ship_position()
 	
 	# Corpo da nave (triângulo)
 	var ship_body = Polygon2D.new()
@@ -168,6 +227,11 @@ func _create_ship_visual():
 	
 	ship_node.add_child(ship_sprite)
 
+	# Nave inicialmente invisível até que um sistema seja selecionado
+	ship_node.visible = false
+	ship_node.position = Vector2.ZERO
+	ship_node.z_index = 10  # Nave fica por cima dos sistemas/planetas
+
 func _build_star_system_hierarchy():
 	"""Constrói a estrutura hierárquica: múltiplos sistemas -> alguns têm subsistemas"""
 	# Limpa sistemas anteriores
@@ -182,11 +246,12 @@ func _build_star_system_hierarchy():
 	# Inicializa contador de IDs
 	next_system_id = 0
 	
-	# Gera 6 sistemas raiz (nível 1) - mais sistemas na tela
+	# Gera 6 sistemas raiz (nível 1) - posições aleatórias para sensação de espaço natural
 	var num_root_systems = 6
 	for i in range(num_root_systems):
-		var x_pos = viewport_size.x * (0.15 + (i % 3) * 0.35)  # 2 linhas de 3
-		var y_pos = viewport_size.y * (0.3 + (i / 3) * 0.4)  # Distribui em 2 linhas
+		# Posições aleatórias dentro de área maior para dar sensação de espaço natural
+		var x_pos = viewport_size.x * 0.1 + rng.randf() * viewport_size.x * 0.8  # Distribuição aleatória
+		var y_pos = viewport_size.y * 0.1 + rng.randf() * viewport_size.y * 0.8  # Distribuição aleatória
 		var system = StarSystem.new(next_system_id, Vector2(x_pos, y_pos))
 		_generate_system_resources(system, game_manager.current_sector + i)
 		root_systems.append(system)
@@ -216,7 +281,7 @@ func _build_star_system_hierarchy():
 		_render_system_tree(system, 0)
 
 func _generate_system_resources(system: StarSystem, sector: int):
-	"""Gera recursos para um sistema baseado no setor"""
+	"""Gera recursos para um sistema baseado no setor (incluindo novos materiais e raridade)"""
 	var rng = RandomNumberGenerator.new()
 	rng.seed = hash(str(sector))
 	
@@ -224,12 +289,69 @@ func _generate_system_resources(system: StarSystem, sector: int):
 	var oxygen = rng.randf_range(15, 40)
 	var materials: Dictionary = {}
 	
-	# Gera alguns materiais aleatórios
-	var num_materials = rng.randi_range(2, 4)
-	for i in range(num_materials):
-		var mat_type = rng.randi() % 5  # 0-4 tipos de material
-		var amount = rng.randf_range(10, 30)
-		materials[mat_type] = amount
+	# Probabilidades baseadas em raridade
+	# Comum (70% chance por material)
+	# Especial (25% chance)
+	# Raro (10% chance)
+	# Épico (3% chance)
+	# Lendário (0.5% chance)
+	
+	var num_materials = rng.randi_range(3, 6)  # Mais materiais
+	var materials_added = 0
+	
+	# Primeiro, garante alguns materiais comuns
+	var common_materials = [MaterialType.Type.IRON, MaterialType.Type.URANIUM, MaterialType.Type.ALUMINUM, MaterialType.Type.COPPER]
+	for i in range(min(2, num_materials)):
+		if materials_added >= num_materials:
+			break
+		var mat_type = common_materials[rng.randi() % common_materials.size()]
+		if not mat_type in materials:
+			var amount = rng.randf_range(10, 30)
+			materials[mat_type] = amount
+			materials_added += 1
+	
+	# Depois, tenta adicionar materiais baseados em raridade
+	for mat_type in range(MaterialType.Type.size()):
+		if materials_added >= num_materials:
+			break
+		
+		if mat_type in materials:  # Já foi adicionado
+			continue
+		
+		var rarity = MaterialType.get_rarity(mat_type)
+		var chance = 0.0
+		match rarity:
+			MaterialType.Rarity.COMMON:
+				chance = 0.7
+			MaterialType.Rarity.SPECIAL:
+				chance = 0.25
+			MaterialType.Rarity.RARE:
+				chance = 0.10
+			MaterialType.Rarity.EPIC:
+				chance = 0.03
+			MaterialType.Rarity.LEGENDARY:
+				chance = 0.005
+		
+		# Aumenta chance de materiais raros em setores distantes
+		if rarity >= MaterialType.Rarity.RARE:
+			chance *= (1.0 + sector / 50.0)  # Aumenta até 2x em setores distantes
+		
+		if rng.randf() < chance:
+			# Quantidade baseada na raridade
+			var base_amount = rng.randf_range(10, 30)
+			match rarity:
+				MaterialType.Rarity.COMMON:
+					base_amount = rng.randf_range(10, 30)
+				MaterialType.Rarity.SPECIAL:
+					base_amount = rng.randf_range(5, 20)
+				MaterialType.Rarity.RARE:
+					base_amount = rng.randf_range(3, 15)
+				MaterialType.Rarity.EPIC:
+					base_amount = rng.randf_range(1, 10)
+				MaterialType.Rarity.LEGENDARY:
+					base_amount = rng.randf_range(0.5, 5)
+			materials[mat_type] = base_amount
+			materials_added += 1
 	
 	var risk = rng.randi_range(1, 5)
 	system.set_resources(fuel, oxygen, materials)
@@ -255,8 +377,23 @@ func _draw_connection_line(parent: StarSystem, child: StarSystem):
 	# Linha em coordenadas globais (adiciona ao StarSystems node, não ao container individual)
 	line.add_point(parent.position)
 	line.add_point(child.position)
-	line.width = 2.5  # Linha mais grossa
-	line.default_color = Color(0.6, 0.8, 1.0, 0.6)  # Azul claro mais visível
+	
+	# Cor e espessura baseadas no estado do caminho
+	var is_in_path = parent in path_taken and child in path_taken
+	var is_available = child in available_systems
+	
+	if is_in_path:
+		# Caminho percorrido - verde mais escuro
+		line.width = 2.0
+		line.default_color = Color(0.3, 0.7, 0.3, 0.8)  # Verde para caminho percorrido
+	elif is_available:
+		# Caminho disponível - azul brilhante
+		line.width = 2.5
+		line.default_color = Color(0.4, 0.8, 1.0, 0.7)  # Azul brilhante para disponível
+	else:
+		# Caminho futuro - azul claro translúcido
+		line.width = 1.5
+		line.default_color = Color(0.6, 0.8, 1.0, 0.4)  # Azul claro translúcido
 	
 	# Adiciona ao nó de sistemas (coordenadas globais)
 	line.name = "Connection_" + str(parent.id) + "_to_" + str(child.id)
@@ -363,20 +500,94 @@ func _create_clickable_sun_sprite(system: StarSystem, depth: int) -> Node2D:
 	return container
 
 func _input(event: InputEvent):
-	"""Captura input global para detectar cliques em sistemas"""
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var mouse_pos = get_global_mouse_position()
-		# Converte para coordenadas do SpaceView
-		var space_pos = space_view.to_local(mouse_pos)
-		
-		# Verifica se clicou em algum sistema disponível
-		for system in available_systems:
-			var system_container = star_systems_node.get_node_or_null("StarSystem_" + str(system.id))
-			if system_container:
-				var distance = space_pos.distance_to(system.position)
-				if distance <= 20.0:  # Raio de clique
-					_select_system(system)
-					return
+	"""Captura input global para detectar cliques em sistemas, arrasto, zoom e ESC"""
+	# Detecta ESC para menu
+	if event.is_action_pressed("ui_cancel"):  # ESC key
+		if esc_menu:
+			esc_menu.visible = not esc_menu.visible
+			get_tree().paused = esc_menu.visible
+		return
+	
+	# Bloqueia input durante navegação
+	if is_navigating:
+		return
+	
+	# Sistema de zoom com scroll do mouse
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom_in(event.global_position)
+			return
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom_out(event.global_position)
+			return
+		elif event.button_index == MOUSE_BUTTON_RIGHT:  # Botão direito para arrastar
+			if event.pressed:
+				is_dragging = true
+				drag_start_position = get_global_mouse_position()
+			else:
+				is_dragging = false
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				# Inicia possível arrasto com botão esquerdo (se não clicar em sistema)
+				is_dragging_left = true
+				drag_start_position = get_global_mouse_position()
+			else:
+				# Quando solta, verifica se foi clique ou arrasto
+				if is_dragging_left:
+					var drag_distance = get_global_mouse_position().distance_to(drag_start_position)
+					if drag_distance < 5.0:  # Foi um clique, não arrasto
+						var mouse_pos = get_global_mouse_position()
+						# Converte para coordenadas do SpaceView (considerando scale e position)
+						var local_mouse = space_view.get_global_transform().affine_inverse() * mouse_pos
+						
+						# Verifica se clicou em algum sistema disponível
+						for system in available_systems:
+							var system_container = star_systems_node.get_node_or_null("StarSystem_" + str(system.id))
+							if system_container:
+								var distance = local_mouse.distance_to(system.position)
+								var clickable_radius = 25.0 / space_view.scale.x  # Ajusta para zoom
+								if distance <= clickable_radius:
+									_select_system(system)
+									is_dragging_left = false
+									return
+					is_dragging_left = false
+	
+	# Movimento do mouse durante arrasto (botão direito ou esquerdo)
+	if (is_dragging or is_dragging_left) and event is InputEventMouseMotion:
+		var current_pos = get_global_mouse_position()
+		var delta = current_pos - drag_start_position
+		space_view.position += delta
+		drag_start_position = current_pos
+
+func _zoom_in(zoom_center: Vector2):
+	"""Faz zoom in no ponto especificado (zoom em direção ao ponto do mouse)"""
+	var old_zoom = space_view.scale.x
+	var new_zoom = min(old_zoom + zoom_speed, max_zoom)
+	_apply_zoom(new_zoom, zoom_center)
+
+func _zoom_out(zoom_center: Vector2):
+	"""Faz zoom out no ponto especificado (zoom para longe do ponto do mouse)"""
+	var old_zoom = space_view.scale.x
+	var new_zoom = max(old_zoom - zoom_speed, min_zoom)
+	_apply_zoom(new_zoom, zoom_center)
+
+func _apply_zoom(new_zoom: float, zoom_center: Vector2):
+	"""Aplica zoom mantendo o ponto central fixo"""
+	var old_zoom = space_view.scale.x
+	if new_zoom == old_zoom:
+		return
+	
+	# Converte posição do mouse para coordenadas do mundo antes do zoom
+	var viewport_size = get_viewport_rect().size
+	var viewport_center = viewport_size / 2.0
+	var mouse_local_before = (zoom_center - viewport_center - space_view.position) / old_zoom
+	
+	# Aplica novo zoom
+	space_view.scale = Vector2(new_zoom, new_zoom)
+	
+	# Calcula nova posição para manter o ponto do mouse fixo
+	var mouse_local_after = mouse_local_before * new_zoom
+	space_view.position = zoom_center - viewport_center - mouse_local_after
 
 func _on_system_input(_viewport: Node, event: InputEvent, _shape_idx: int, system: StarSystem):
 	"""Chamado quando há input em um sistema (método alternativo)"""
@@ -390,19 +601,118 @@ func _select_system(system: StarSystem):
 		game_over_label.text = "System not available! Choose from available systems."
 		return
 	
-	# Adiciona ao caminho
+	# Se já está navegando, não permite nova navegação
+	if is_navigating:
+		return
+	
+	# Inicia animação de navegação espacial
+	_navigate_to_system(system)
+
+func _navigate_to_system(system: StarSystem):
+	"""Anima a navegação para um novo sistema com efeito de espaço aberto (otimizado e fluido)"""
+	is_navigating = true
+	
+	var previous_system = current_system
+	var target_position = system.position
+	var viewport_size = get_viewport_rect().size
+	
+	# Calcula distância e custos
+	var distance = 0.0
+	if previous_system:
+		distance = previous_system.position.distance_to(system.position)
+	else:
+		# Primeira viagem - distância base
+		distance = 100.0
+	
+	# Custo de combustível baseado na distância (1 unidade por 10 pixels de distância)
+	var fuel_cost = distance / 10.0
+	# Custo mínimo
+	if fuel_cost < 5.0:
+		fuel_cost = 5.0
+	
+	# Aplica eficiência de combustível da nave
+	fuel_cost = fuel_cost / game_manager.ship.fuel_efficiency
+	
+	# Gasto de integridade (pequeno, baseado na distância)
+	var integrity_cost = distance / 1000.0  # 1 de integridade a cada 1000 pixels
+	if integrity_cost < 0.5:
+		integrity_cost = 0.5
+	if integrity_cost > 5.0:
+		integrity_cost = 5.0  # Máximo de 5 por viagem
+	
+	# Verifica se tem combustível suficiente
+	if game_manager.ship.fuel < fuel_cost:
+		game_over_label.text = "Not enough fuel! Need " + str(int(fuel_cost)) + " fuel."
+		is_navigating = false
+		return
+	
+	# Consome recursos
+	game_manager.ship.consume_fuel(fuel_cost)
+	game_manager.ship.damage_integrity(integrity_cost)
+	
+	# Registra viagem para pesquisa
+	if game_manager.discovery_system:
+		game_manager.discovery_system.record_travel()
+	
+	# Adiciona pontos de pesquisa (engenheiros × viagens)
+	var engineers = game_manager.ship.get_engineer_count()
+	if engineers > 0 and game_manager.technology_tree:
+		game_manager.technology_tree.add_research_points(engineers)
+	
+	# Atualiza estado imediatamente para feedback visual rápido
 	path_taken.append(system)
 	current_system = system
 	
-	# Atualiza sistemas disponíveis para os subsistemas do selecionado
-	available_systems = system.subsystems.duplicate()
+	# Tenta nascer um novo tripulante (baseado em casais na tripulação)
+	if game_manager and game_manager.ship:
+		var new_born = game_manager.ship.try_birth_new_crew()
+		if new_born:
+			print("A new crew member was born!")
 	
-	# Se não houver subsistemas, gera novos sistemas dinamicamente
+	# Atualiza sistemas disponíveis
+	available_systems = system.subsystems.duplicate()
 	if available_systems.is_empty():
 		_generate_new_systems_for_path(system)
 	
+	# Cria efeito de warp (mais sutil e rápido)
+	_create_warp_effect()
+	
+	# Calcula offset final para centralizar o novo sistema
+	var final_offset = Vector2(viewport_size.x / 2, viewport_size.y / 2) - target_position
+	
+	# Animação combinada mais fluida e rápida (fase 1: zoom out + movimento)
+	var main_tween = create_tween()
+	main_tween.set_parallel(true)
+	
+	# Zoom out mais rápido e menos extremo (reduzido de 0.4 para 0.7)
+	var zoom_out = 0.7  # Menos zoom para transição mais suave
+	main_tween.tween_property(space_view, "scale", Vector2(zoom_out, zoom_out), 0.5).set_ease(Tween.EASE_OUT)
+	
+	# Move suavemente para o novo sistema
+	if previous_system:
+		var start_offset = Vector2(viewport_size.x / 2, viewport_size.y / 2) - previous_system.position
+		space_view.position = start_offset
+	main_tween.tween_property(space_view, "position", final_offset, 0.5).set_ease(Tween.EASE_IN_OUT)
+	
+	await main_tween.finished
+	
+	# Fase 2: Zoom in de volta (mais rápido)
+	var final_tween = create_tween()
+	final_tween.set_parallel(true)
+	final_tween.tween_property(space_view, "position", Vector2.ZERO, 0.4).set_ease(Tween.EASE_IN_OUT)
+	final_tween.tween_property(space_view, "scale", Vector2(1.0, 1.0), 0.4).set_ease(Tween.EASE_IN)
+	
+	await final_tween.finished
+	
+	# Remove efeito de warp
+	_remove_warp_effect()
+	
+	# Garante posição final correta
+	space_view.position = Vector2.ZERO
+	space_view.scale = Vector2(1.0, 1.0)
+	
+	# Atualiza UI e visualização
 	if available_systems.is_empty():
-		# Não deveria acontecer, mas caso aconteça
 		game_over_label.text = "System " + str(system.id) + " selected!"
 	else:
 		game_over_label.text = "System " + str(system.id) + " selected! " + str(available_systems.size()) + " new systems available."
@@ -410,28 +720,64 @@ func _select_system(system: StarSystem):
 	explore_button.disabled = false
 	_update_ui()
 	_update_selection_visual()
+	
+	is_navigating = false
 
+func _create_warp_effect():
+	"""Cria efeito visual de warp speed (otimizado e mais sutil)"""
+	var viewport_size = get_viewport_rect().size
+	# Menos estrelas para melhor performance
+	for i in range(50):
+		var star = ColorRect.new()
+		star.size = Vector2(randf_range(1, 2), randf_range(1, 2))
+		star.color = Color(1, 1, 1, randf_range(0.5, 0.8))
+		star.position = Vector2(
+			randf() * viewport_size.x * 2 - viewport_size.x,
+			randf() * viewport_size.y * 2 - viewport_size.y
+		)
+		star.name = "WarpStar_" + str(i)
+		stars_node.add_child(star)
+		
+		# Animação mais rápida para sincronizar com navegação
+		var tween = create_tween()
+		var direction = Vector2(
+			randf_range(-1, 1),
+			randf_range(-1, 1)
+		).normalized()
+		var end_pos = star.position + direction * randf_range(300, 600)
+		tween.tween_property(star, "position", end_pos, 1.1)  # Duração alinhada com navegação
+		tween.tween_callback(star.queue_free)
+
+func _remove_warp_effect():
+	"""Remove estrelas de efeito warp"""
+	for child in stars_node.get_children():
+		if child.name.begins_with("WarpStar_"):
+			child.queue_free()
+	
 func _generate_new_systems_for_path(parent_system: StarSystem):
-	"""Gera novos sistemas quando o caminho termina"""
+	"""Gera novos sistemas quando o caminho termina (em área maior para sensação de espaço)"""
 	var viewport_size = get_viewport_rect().size
 	var rng = RandomNumberGenerator.new()
 	rng.randomize()
 	
-	# Gera 2-3 novos sistemas a partir do sistema atual
-	var num_new_systems = rng.randi_range(2, 3)
+	# Gera 2-4 novos sistemas a partir do sistema atual (mais sistemas = mais opções)
+	var num_new_systems = rng.randi_range(2, 4)
 	var base_angle = rng.randf() * TAU  # Ângulo base aleatório
 	
 	for i in range(num_new_systems):
 		# Posiciona os novos sistemas em um arco ao redor do sistema pai
-		var angle = base_angle + (i * TAU / num_new_systems) + rng.randf_range(-0.3, 0.3)
-		var distance = 150.0 + rng.randf_range(-30, 30)  # Distância do sistema pai
+		# Distância maior para dar sensação de espaço vasto
+		var angle = base_angle + (i * TAU / num_new_systems) + rng.randf_range(-0.4, 0.4)
+		var distance = 250.0 + rng.randf_range(-50, 100)  # Distância maior (era 150)
 		
 		var new_x = parent_system.position.x + cos(angle) * distance
 		var new_y = parent_system.position.y + sin(angle) * distance
 		
-		# Garante que está dentro da viewport
-		new_x = clamp(new_x, viewport_size.x * 0.1, viewport_size.x * 0.9)
-		new_y = clamp(new_y, viewport_size.y * 0.1, viewport_size.y * 0.9)
+		# Permite sistemas fora da viewport inicial para sensação de espaço aberto
+		# Mas mantém dentro de limites razoáveis
+		var max_range = max(viewport_size.x, viewport_size.y) * 1.5
+		new_x = clamp(new_x, -max_range, max_range)
+		new_y = clamp(new_y, -max_range, max_range)
 		
 		var new_system = StarSystem.new(next_system_id, Vector2(new_x, new_y))
 		_generate_system_resources(new_system, game_manager.current_sector + path_taken.size() * 10 + i)
@@ -454,34 +800,58 @@ func _on_system_unhover():
 	"""Chamado quando o mouse sai de um sistema"""
 	hovered_system = null
 	_update_hover_visual()
+	_hide_travel_cost()
 
 func _update_selection_visual():
-	"""Atualiza indicador visual de seleção"""
-	# Remove seleções anteriores
+	"""Atualiza indicador visual de seleção e navegação"""
+	# Remove indicadores anteriores
 	for system_container in star_systems_node.get_children():
 		for child in system_container.get_children():
-			if child.name.begins_with("SelectionIndicator"):
+			if child.name.begins_with("SelectionIndicator") or child.name.begins_with("AvailableIndicator"):
 				child.queue_free()
 	
-	# Adiciona indicador no sistema atual
+	# Atualiza posição da nave para o sistema atual
+	_update_ship_position()
+	
+	# Adiciona indicador no sistema atual (onde a nave está)
 	if current_system:
 		var system_container = star_systems_node.get_node_or_null("StarSystem_" + str(current_system.id))
 		if system_container:
+			# Indicador de seleção (verde)
 			var indicator = _create_selection_indicator()
 			indicator.name = "SelectionIndicator"
 			system_container.add_child(indicator)
+			
+			# NÃO adiciona indicador de nave aqui - a nave visual principal (ship_node) já indica a posição
 	
-	# Esconde sistemas que não estão disponíveis
+	# Destaca sistemas disponíveis e atualiza visibilidade
 	for system_container in star_systems_node.get_children():
 		var system_id = int(system_container.name.split("_")[1])
 		var system = _find_system_by_id(system_id)
 		if system:
-			# Se não está no caminho e não está disponível, esconde
 			var is_in_path = system in path_taken
 			var is_available = system in available_systems
-			var should_show = is_in_path or is_available
+			var is_current = system == current_system
 			
+			# Mostra: sistemas no caminho, disponíveis ou atual
+			var should_show = is_in_path or is_available or is_current
 			system_container.visible = should_show
+			
+			# Adiciona indicador de disponível (azul brilhante)
+			if is_available and not is_current:
+				var available_indicator = _create_available_indicator()
+				available_indicator.name = "AvailableIndicator"
+				system_container.add_child(available_indicator)
+			
+			# Atualiza opacidade: disponíveis = brilhante, outros no caminho = escurecido
+			if is_current:
+				system_container.modulate = Color(1.0, 1.0, 1.0, 1.0)  # Totalmente visível
+			elif is_available:
+				system_container.modulate = Color(1.0, 1.0, 1.0, 1.0)  # Totalmente visível
+			elif is_in_path:
+				system_container.modulate = Color(0.6, 0.6, 0.6, 0.7)  # Escurecido (já visitado)
+			else:
+				system_container.modulate = Color(0.4, 0.4, 0.4, 0.3)  # Muito escurecido
 
 func _find_system_by_id(id: int) -> StarSystem:
 	"""Encontra um sistema pelo ID na hierarquia"""
@@ -517,21 +887,150 @@ func _update_hover_visual():
 			indicator.name = "HoverIndicator"
 			system_container.add_child(indicator)
 
-func _create_selection_indicator() -> Node2D:
-	"""Cria um indicador de seleção ao redor do sistema"""
+func _show_travel_cost(system: StarSystem):
+	"""Mostra o custo de viagem para o sistema especificado"""
+	if not current_system or not game_manager:
+		return
+	
+	# Calcula distância
+	var distance = current_system.position.distance_to(system.position)
+	
+	# Calcula custo de combustível
+	var fuel_cost = distance / 10.0
+	if fuel_cost < 5.0:
+		fuel_cost = 5.0
+	fuel_cost = fuel_cost / game_manager.ship.fuel_efficiency
+	
+	# Calcula custo de integridade
+	var integrity_cost = distance / 1000.0
+	if integrity_cost < 0.5:
+		integrity_cost = 0.5
+	if integrity_cost > 5.0:
+		integrity_cost = 5.0
+	
+	# Adiciona informação de custo no painel de informações
+	var cost_separator = resources_info.get_node_or_null("CostSeparator")
+	if not cost_separator:
+		cost_separator = Label.new()
+		cost_separator.name = "CostSeparator"
+		cost_separator.text = "---"
+		cost_separator.add_theme_font_size_override("font_size", 11)
+		resources_info.add_child(cost_separator)
+	
+	var travel_cost_label = resources_info.get_node_or_null("TravelCost")
+	if not travel_cost_label:
+		travel_cost_label = Label.new()
+		travel_cost_label.name = "TravelCost"
+		resources_info.add_child(travel_cost_label)
+	
+	var cost_text = "Travel Cost: "
+	cost_text += "Fuel: " + str(int(fuel_cost))
+	cost_text += ", Integrity: " + str(int(integrity_cost * 10) / 10.0)
+	travel_cost_label.text = cost_text
+	travel_cost_label.add_theme_font_size_override("font_size", 11)
+	travel_cost_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))  # Cor laranja/amarelo
+
+func _hide_travel_cost():
+	"""Remove a exibição de custo de viagem"""
+	var travel_cost_label = resources_info.get_node_or_null("TravelCost")
+	if travel_cost_label:
+		travel_cost_label.queue_free()
+	
+	var cost_separator = resources_info.get_node_or_null("CostSeparator")
+	if cost_separator:
+		cost_separator.queue_free()
+
+func _update_ship_position():
+	"""Atualiza a posição visual da nave para o sistema atual"""
+	if current_system:
+		# Animação suave da nave para nova posição
+		var tween = create_tween()
+		tween.tween_property(ship_node, "position", current_system.position, 0.3).set_ease(Tween.EASE_OUT)
+		ship_node.visible = true
+	else:
+		ship_node.visible = false
+
+func _create_ship_indicator() -> Node2D:
+	"""Cria um pequeno ícone de nave para indicar onde a nave está"""
 	var container = Node2D.new()
 	
-	# Círculo externo pulsante
+	# Pequena nave estilizada
+	var ship_icon = Polygon2D.new()
+	ship_icon.polygon = PackedVector2Array([
+		Vector2(0, -8),
+		Vector2(6, 0),
+		Vector2(0, 8),
+		Vector2(-6, 0)
+	])
+	ship_icon.color = Color(0.5, 0.8, 1.0)  # Azul claro
+	container.add_child(ship_icon)
+	
+	# Brilho ao redor
+	var glow = Line2D.new()
+	var points = PackedVector2Array()
+	var segments = 16
+	var radius = 10.0
+	for i in range(segments + 1):
+		var angle = (i * TAU) / segments
+		points.append(Vector2(cos(angle), sin(angle)) * radius)
+	glow.points = points
+	glow.width = 1.5
+	glow.default_color = Color(0.3, 0.7, 1.0, 0.8)  # Azul brilhante
+	container.add_child(glow)
+	
+	return container
+
+func _create_available_indicator() -> Node2D:
+	"""Cria um indicador para sistemas disponíveis para navegação"""
+	var container = Node2D.new()
+	
+	# Anel externo pulsante (azul)
+	var outer_ring = Line2D.new()
+	var points = PackedVector2Array()
+	var segments = 32
+	var radius = 22.0
+	for i in range(segments + 1):
+		var angle = (i * TAU) / segments
+		points.append(Vector2(cos(angle), sin(angle)) * radius)
+	outer_ring.points = points
+	outer_ring.width = 2.0
+	outer_ring.default_color = Color(0.3, 0.7, 1.0, 0.8)  # Azul brilhante
+	container.add_child(outer_ring)
+	
+	# Anel interno sólido
+	var inner_ring = Line2D.new()
+	var inner_points = PackedVector2Array()
+	for i in range(segments + 1):
+		var angle = (i * TAU) / segments
+		inner_points.append(Vector2(cos(angle), sin(angle)) * (radius - 2))
+	inner_ring.points = inner_points
+	inner_ring.width = 1.5
+	inner_ring.default_color = Color(0.4, 0.8, 1.0, 1.0)  # Azul sólido
+	container.add_child(inner_ring)
+	
+	# Animação de pulso
+	var tween = create_tween()
+	tween.set_loops()
+	tween.tween_property(outer_ring, "default_color:a", 0.4, 1.0)
+	tween.tween_property(outer_ring, "default_color:a", 0.9, 1.0)
+	
+	return container
+
+func _create_selection_indicator() -> Node2D:
+	"""Cria um indicador de seleção ao redor do sistema (onde a nave está)"""
+	var container = Node2D.new()
+	
+	# Círculo externo pulsante (verde)
 	var outer_circle = Line2D.new()
 	var points = PackedVector2Array()
 	var segments = 32
-	var radius = 20.0  # Maior para melhor visibilidade
+	var radius = 22.0  # Maior para melhor visibilidade
 	for i in range(segments + 1):
 		var angle = (i * TAU) / segments
 		points.append(Vector2(cos(angle), sin(angle)) * radius)
 	outer_circle.points = points
-	outer_circle.width = 3.0
-	outer_circle.default_color = Color(0.2, 1.0, 0.2, 0.6)  # Verde translúcido
+	outer_circle.width = 3.5
+	outer_circle.default_color = Color(0.2, 1.0, 0.2, 0.7)  # Verde translúcido
 	container.add_child(outer_circle)
 	
 	# Círculo interno sólido
@@ -541,9 +1040,15 @@ func _create_selection_indicator() -> Node2D:
 		var angle = (i * TAU) / segments
 		inner_points.append(Vector2(cos(angle), sin(angle)) * (radius - 3))
 	inner_circle.points = inner_points
-	inner_circle.width = 2.5
+	inner_circle.width = 3.0
 	inner_circle.default_color = Color(0.3, 1.0, 0.3, 1.0)  # Verde brilhante sólido
 	container.add_child(inner_circle)
+	
+	# Animação de pulso
+	var tween = create_tween()
+	tween.set_loops()
+	tween.tween_property(outer_circle, "default_color:a", 0.4, 1.0)
+	tween.tween_property(outer_circle, "default_color:a", 0.8, 1.0)
 	
 	return container
 
@@ -738,7 +1243,10 @@ func _update_ui():
 	var total_materials = ship.get_total_materials()
 	materials_label.text = str(int(total_materials)) + "/" + str(int(ship.max_materials))
 	integrity_label.text = str(int(ship.integrity)) + "/" + str(int(ship.max_integrity))
-	crew_label.text = str(ship.get_alive_crew_count()) + "/" + str(ship.max_crew)
+	crew_label.text = str(ship.get_alive_crew_count())  # Não mostra max_crew (crescimento natural)
+	
+	# Atualiza display de materiais individuais
+	_update_materials_display()
 	
 	# Cores de alerta para recursos baixos
 	if ship.fuel < ship.max_fuel * 0.3:
@@ -756,8 +1264,8 @@ func _update_ui():
 	else:
 		integrity_label.add_theme_color_override("font_color", Color.WHITE)
 	
-	# Atualiza setor
-	sector_label.text = "Sector: " + str(game_manager.current_sector)
+	# Remove/oculta label de setor (não tem uso)
+	sector_label.visible = false
 	
 	# Atualiza informações do sistema atual
 	if current_system:
@@ -792,6 +1300,42 @@ func _update_ui():
 		else:
 			explore_button.disabled = true
 
+func _update_materials_display():
+	"""Atualiza o display de materiais individuais no HUD"""
+	if not game_manager or not game_manager.ship:
+		return
+	
+	var ship = game_manager.ship
+	
+	# Cria container de materiais se não existir
+	if not materials_container:
+		materials_container = VBoxContainer.new()
+		materials_container.name = "MaterialsList"
+		materials_container.add_theme_constant_override("separation", 4)
+		
+		# Adiciona após a linha de materiais
+		var materials_row = materials_icon.get_parent()
+		var parent_container = materials_row.get_parent()
+		var materials_row_index = materials_row.get_index()
+		parent_container.add_child(materials_container)
+		parent_container.move_child(materials_container, materials_row_index + 1)
+	
+	# Remove labels anteriores
+	for child in materials_container.get_children():
+		child.queue_free()
+	
+	# Adiciona materiais individuais
+	if ship.materials and ship.materials.size() > 0:
+		for material_type in ship.materials:
+			var amount = ship.materials[material_type]
+			if amount > 0:  # Só mostra materiais com quantidade > 0
+				var mat_label = Label.new()
+				var mat_name = MaterialType.get_type_name(int(material_type))
+				mat_label.text = "  • " + mat_name + ": " + str(int(amount))
+				mat_label.add_theme_color_override("font_color", MaterialType.get_type_color(int(material_type)))
+				mat_label.add_theme_font_size_override("font_size", 10)
+				materials_container.add_child(mat_label)
+
 func _update_system_resources_display():
 	"""Atualiza a exibição de recursos do sistema"""
 	# Remove labels anteriores
@@ -825,8 +1369,14 @@ func _update_system_resources_display():
 			mat_info.add_theme_font_size_override("font_size", 11)
 			resources_info.add_child(mat_info)
 
+func _update_travel_cost_display():
+	"""Atualiza exibição de custo de viagem para sistemas disponíveis (mostra no hover ou info)"""
+	# Esta função pode ser expandida para mostrar custos quando hover em sistemas disponíveis
+	# Por enquanto, o custo será mostrado apenas quando necessário
+	pass
+
 func _on_explore_planet_button_pressed():
-	"""Coleta recursos do sistema atual"""
+	"""Coleta recursos do sistema atual (permite múltiplas explorações)"""
 	if not current_system:
 		return
 	
@@ -842,6 +1392,9 @@ func _on_explore_planet_button_pressed():
 	if not current_system.resources.has("fuel"):
 		return
 	
+	# Marca sistema como explorado (reduz recursos para próxima vez)
+	current_system.on_explored()
+	
 	var risk_multiplier = 1.0 - (current_system.risk_level * 0.1)
 	var fuel_collected = current_system.resources.fuel * risk_multiplier
 	var oxygen_collected = current_system.resources.oxygen * risk_multiplier
@@ -853,25 +1406,31 @@ func _on_explore_planet_button_pressed():
 	if current_system.resources.has("materials"):
 		for material_type in current_system.resources.materials:
 			var amount = current_system.resources.materials[material_type] * risk_multiplier
-			ship.add_material(material_type, amount)
-			game_manager.discovery_system.record_resource_collected("materials", amount)
+			if amount > 0.01:  # Só coleta se houver quantidade significativa
+				ship.add_material(material_type, amount)
+				game_manager.discovery_system.record_resource_collected("materials", amount)
 	
 	# Registra recursos coletados
 	game_manager.discovery_system.record_resource_collected("fuel", fuel_collected)
 	game_manager.discovery_system.record_resource_collected("oxygen", oxygen_collected)
+	
+	var exploration_msg = ""
+	if current_system.exploration_count > 1:
+		exploration_msg = " (Exploration #" + str(current_system.exploration_count) + " - Resources depleted)"
 	
 	if current_system.risk_level >= 3:
 		var damage_chance = (current_system.risk_level - 2) * 0.15
 		if randf() < damage_chance:
 			var damage = current_system.risk_level * 2
 			ship.damage_integrity(damage)
-			game_over_label.text = "Exploration was dangerous! Ship took " + str(int(damage)) + " damage."
+			game_over_label.text = "Exploration was dangerous! Ship took " + str(int(damage)) + " damage." + exploration_msg
 		else:
-			game_over_label.text = "Resources collected successfully!"
+			game_over_label.text = "Resources collected successfully!" + exploration_msg
 	else:
-		game_over_label.text = "Resources collected successfully!"
+		game_over_label.text = "Resources collected successfully!" + exploration_msg
 	
 	_update_ui()
+	_update_system_resources_display()
 
 func _on_enter_ship_button_pressed():
 	"""Muda para a cena do interior da nave"""
@@ -880,6 +1439,83 @@ func _on_enter_ship_button_pressed():
 func _on_menu_button_pressed():
 	"""Volta para o menu principal"""
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+func _create_esc_menu():
+	"""Cria menu que aparece ao pressionar ESC"""
+	esc_menu = Panel.new()
+	esc_menu.name = "ESCMenu"
+	esc_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	esc_menu.visible = false
+	esc_menu.z_index = 100  # Fica acima de tudo
+	
+	var bg = ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0, 0, 0, 0.7)  # Fundo escuro semi-transparente
+	esc_menu.add_child(bg)
+	
+	var menu_container = VBoxContainer.new()
+	menu_container.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	menu_container.offset_left = -150
+	menu_container.offset_top = -150
+	menu_container.offset_right = 150
+	menu_container.offset_bottom = 150
+	menu_container.add_theme_constant_override("separation", 10)
+	esc_menu.add_child(menu_container)
+	
+	var title = Label.new()
+	title.text = "MENU"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	menu_container.add_child(title)
+	
+	var save_btn = Button.new()
+	save_btn.text = "Save Game"
+	save_btn.custom_minimum_size = Vector2(200, 40)
+	save_btn.disabled = true  # Bloqueado temporariamente
+	menu_container.add_child(save_btn)
+	
+	var load_btn = Button.new()
+	load_btn.text = "Load Game"
+	load_btn.custom_minimum_size = Vector2(200, 40)
+	load_btn.disabled = true  # Bloqueado temporariamente
+	menu_container.add_child(load_btn)
+	
+	var resume_btn = Button.new()
+	resume_btn.text = "Resume"
+	resume_btn.custom_minimum_size = Vector2(200, 40)
+	resume_btn.pressed.connect(_on_resume_pressed)
+	menu_container.add_child(resume_btn)
+	
+	var main_menu_btn = Button.new()
+	main_menu_btn.text = "Main Menu"
+	main_menu_btn.custom_minimum_size = Vector2(200, 40)
+	main_menu_btn.pressed.connect(_on_main_menu_pressed)
+	menu_container.add_child(main_menu_btn)
+	
+	var quit_btn = Button.new()
+	quit_btn.text = "Quit Game"
+	quit_btn.custom_minimum_size = Vector2(200, 40)
+	quit_btn.pressed.connect(_on_quit_pressed)
+	menu_container.add_child(quit_btn)
+	
+	$UIOverlay.add_child(esc_menu)
+
+func _on_resume_pressed():
+	"""Retoma o jogo"""
+	if esc_menu:
+		esc_menu.visible = false
+		get_tree().paused = false
+
+func _on_main_menu_pressed():
+	"""Volta para o menu principal"""
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+func _on_quit_pressed():
+	"""Fecha o jogo"""
+	get_tree().quit()
+
+# Funções _on_save_game e _on_load_game removidas - botões estão desabilitados
 
 func _on_game_over():
 	"""Chamado quando o jogo termina"""
@@ -893,4 +1529,4 @@ func _on_game_over():
 	elif ship.fuel <= 0:
 		game_over_label.text += "Fuel exhausted. Stranded in space."
 	
-		explore_button.disabled = true
+	explore_button.disabled = true

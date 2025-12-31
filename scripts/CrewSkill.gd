@@ -48,3 +48,4 @@ func get_efficiency_multiplier() -> float:
 	"""Retorna multiplicador de eficiência baseado no nível"""
 	return 1.0 + (level - 1) * 0.1
 
+

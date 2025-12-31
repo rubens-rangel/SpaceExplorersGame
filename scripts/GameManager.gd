@@ -42,12 +42,9 @@ func _ready():
 
 func _process(delta):
 	"""Atualiza sistemas que precisam de delta time"""
-	# Atualiza pesquisa de tecnologia
-	if technology_tree.current_research != "":
-		var lab_level = 1
-		if ShipInterior.ShipRoom.LAB in ship.rooms:
-			lab_level = ship.rooms[ShipInterior.ShipRoom.LAB].level
-		technology_tree.update_research(delta, lab_level)
+	# Pesquisa agora é baseada em pontos (engenheiros × viagens), não tempo
+	# Mantido para compatibilidade, mas não é mais usado
+	# technology_tree.update_research(delta, lab_level)
 	
 	# Atualiza sistema de descobertas
 	discovery_system.update_time(delta)

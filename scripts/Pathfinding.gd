@@ -78,3 +78,4 @@ static func _reconstruct_path(came_from: Dictionary, current: Vector2) -> Array:
 		path.insert(0, current)
 	return path
 
+

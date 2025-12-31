@@ -15,11 +15,12 @@ var name: String
 var description: String
 var category: TechCategory
 var research_cost: Dictionary = {}  # Dictionary de MaterialType -> amount
-var research_time: float  # Tempo em horas
+var research_time: float  # Tempo em horas (deprecated - agora usa research_points)
+var research_points: int  # Pontos de pesquisa necessários
 var is_researched: bool = false
 var prerequisites: Array[String] = []  # IDs de tecnologias necessárias
 
-func _init(tech_id: String, tech_name: String, tech_desc: String, tech_category: TechCategory, cost: Dictionary, time: float):
+func _init(tech_id: String, tech_name: String, tech_desc: String, tech_category: TechCategory, cost: Dictionary, time_or_points):
 	id = tech_id
 	name = tech_name
 	description = tech_desc
@@ -42,7 +43,13 @@ func _init(tech_id: String, tech_name: String, tech_desc: String, tech_category:
 			_:
 				continue
 		research_cost[mat_type] = cost[mat_name]
-	research_time = time
+	# time_or_points pode ser float (tempo) ou int (pontos)
+	if time_or_points is int:
+		research_points = time_or_points
+		research_time = 0.0  # Deprecated
+	else:
+		research_points = int(time_or_points)  # Converte para pontos se necessário
+		research_time = time_or_points  # Mantém compatibilidade
 
 func can_research(known_techs: Array[String]) -> bool:
 	"""Verifica se pode pesquisar esta tecnologia"""

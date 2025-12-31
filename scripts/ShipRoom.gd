@@ -89,7 +89,7 @@ func apply_upgrade_benefits(ship: Ship):
 	"""Aplica os benefícios do upgrade à nave"""
 	match room_type:
 		ShipInterior.ShipRoom.CARGO:
-			ship.max_materials = 50.0 + (level - 1) * 10.0
+			ship.max_materials = 200.0 + (level - 1) * 50.0
 		ShipInterior.ShipRoom.ENGINE:
 			ship.fuel_efficiency = 1.0 + (level - 1) * 0.05
 		ShipInterior.ShipRoom.MEDICAL:
@@ -98,7 +98,9 @@ func apply_upgrade_benefits(ship: Ship):
 		ShipInterior.ShipRoom.MESS_HALL:
 			ship.oxygen_efficiency = 1.0 + (level - 1) * 0.05
 		ShipInterior.ShipRoom.QUARTERS:
-			ship.max_crew = 3 + (level - 1)
+			# QUARTERS não mais aumenta max_crew (crescimento natural)
+			# Pode ser usado para outros benefícios no futuro
+			pass
 		ShipInterior.ShipRoom.LAB:
 			# Benefício aplicado em pesquisas futuras
 			pass
